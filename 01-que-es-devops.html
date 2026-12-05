@@ -1,0 +1,566 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Qué es DevOps · DevOps · DevOps</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="El camino de un cambio desde el commit hasta producción: Git, integración continua, contenedores, Kubernetes, despliegue continuo, infraestructura como código, nube, observabilidad y SRE, con artefactos firmados y verificados en el pipeline.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="que-es-devops">
+<header class="topbar"><a class="brand" href="index.html">Dev<b>Ops</b></a><span class="eyebrow">Curso visual e interactivo · Desarrollo de software</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 01 DE 12</span><h1>Qué es DevOps y por qué</h1><p class="lede">Diego Paz termina en una tarde el filtro por canal que le pidió Olga Montoya, y el cambio tarda once días y medio en llegar a producción. Casi todo ese tiempo nadie trabaja en él: espera en colas, entre un equipo y otro. Este capítulo cuenta por qué desarrollo y operación terminaron de lados opuestos de un muro, de dónde salió el movimiento DevOps en 2009, las tres vías que lo ordenan, cómo se dibuja el flujo de valor de un cambio, las métricas de DORA que separan a los equipos que entregan bien y el servicio de pedidos que Gonzalo Zambrano va a llevar del commit a producción durante todo el curso.</p></header>
+<section><h2>El muro: desarrollo quiere cambiar, operación quiere estabilidad</h2><div class="prose"><p>Tienda Ejemplo vende por su web y su app en diez ciudades de Latinoamérica. Detrás de las dos está la API de pedidos que Diego Paz construyó en <a href="https://aaramirez.github.io/backend/temario.html" target="_blank" rel="noopener">«Backend y APIs»</a>: la usan el panel de atención de Olga Montoya y la app de Esteban Arango. Hoy corre la versión 1.4.0. Olga le pidió a Diego algo pequeño: que la lista de pedidos se pueda filtrar por canal, <code>?canal=web</code> o <code>?canal=app</code>, para que el equipo de atención vea por separado los pedidos de la app nueva. Diego lo programa y lo prueba en una tarde. Ese cambio será la versión 1.5.0, y el curso entero la sigue.</p><p>La pregunta de este capítulo es por qué algo que se escribe en una tarde tarda once días y medio en llegar a los clientes.</p></div><div class="analogia"><b>Imagínalo así</b><p>Piensa en un restaurante donde la cocina y el salón no se hablan. La cocina inventa un plato nuevo cada semana, porque para eso le pagan. Los meseros lo sirven, y cuando el cliente se queja de que llegó frío o de que no era lo que decía la carta, la queja llega al salón, no a la cocina. Al poco tiempo el salón pide que no cambien la carta nunca, y la cocina se queja de que el salón frena todo. Los dos tienen razón desde su lado, y el cliente come peor.</p></div><div class="prose"><p>Durante décadas, el software se hizo así. Un equipo de <b>desarrollo</b> (<i>development</i>, «dev») escribía el código; otro, el de <b>operación</b> (<i>operations</i>, «ops»), lo instalaba en los servidores, lo mantenía encendido y atendía las caídas de madrugada. Cada uno con su jefe y sus metas, y las metas chocaban:</p><ul><li>A desarrollo se le mide por <b>cambiar</b>: funciones nuevas, cuanto antes.</li><li>A operación se le mide por la <b>estabilidad</b>: que nada se caiga. Y cada cambio es la causa más probable de una caída.</li></ul><p>El resultado tiene nombre en inglés: <i>throw it over the wall</i>, «tirarlo por encima del muro». Desarrollo entrega un paquete con instrucciones y se olvida. Operación recibe algo que no conoce, en una fecha que no eligió, y se defiende como puede: menos cambios, más grandes y espaciados, con ventanas el sábado por la noche y un comité que aprueba cada uno. Cuando algo falla, empieza la búsqueda del culpable.</p></div><figure class="fig fig-comparacion" id="01-diagrama-1"><div class="lienzo"><svg viewBox="0 0 900 450" style="min-width:720px" role="img" aria-label="El muro entre desarrollo y operación. A la izquierda, desarrollo: Diego con su lista de cambios, medido por la velocidad, funciones nuevas cuanto antes. A la derecha, operación: los servidores de producción, medidos por la estabilidad, que nada se caiga. En el medio, un muro gris. Una flecha lleva el paquete de la 1.5.0 por encima del muro, con sus instrucciones; otra vuelve por debajo con las quejas, en producción falla, que llegan tarde y sin contexto. Abajo, en naranja, lo que produce el muro: lotes grandes, ventanas de cambio el sábado, aprobaciones lentas y la búsqueda de culpables. Abajo a la derecha, en verde, lo que propone DevOps: una sola meta compartida, que el cambio llegue al cliente y funcione.">
+<defs>
+<marker id="m01d1-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker>
+<marker id="m01d1-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-warm"/></marker>
+</defs>
+<rect x="30" y="40" width="330" height="200" rx="10" class="c-red"/>
+<text x="195" y="68" class="t t-b k-red" text-anchor="middle">Desarrollo</text>
+<circle cx="77" cy="93" r="7" class="caja"/><path d="M64 120Q64 104 77 104Q90 104 90 120Z" class="caja"/>
+<text x="104" y="100" class="t t-s">Diego y su lista de cambios</text>
+<text x="104" y="116" class="t t-xs t-m">filtro por canal, 1.5.0, 1.5.1…</text>
+<text x="195" y="160" class="t t-s t-b" text-anchor="middle">Se le mide por cambiar</text>
+<text x="195" y="180" class="t t-s" text-anchor="middle">«funciones nuevas, cuanto antes»</text>
+<text x="195" y="215" class="t t-xs t-m" text-anchor="middle">«en mi máquina funciona»</text>
+<rect x="540" y="40" width="330" height="200" rx="10" class="c-fis"/>
+<text x="705" y="68" class="t t-b k-fis" text-anchor="middle">Operación</text>
+<rect x="572" y="86" width="30" height="10" rx="2" class="caja"/><rect x="572" y="98" width="30" height="10" rx="2" class="caja"/><rect x="572" y="110" width="30" height="10" rx="2" class="caja"/><circle cx="596" cy="91" r="1.6" class="fl-muted"/><circle cx="596" cy="103" r="1.6" class="fl-muted"/><circle cx="596" cy="115" r="1.6" class="fl-muted"/>
+<text x="614" y="100" class="t t-s">Los servidores de producción</text>
+<text x="614" y="116" class="t t-xs t-m">encendidos de día y de noche</text>
+<text x="705" y="160" class="t t-s t-b" text-anchor="middle">Se le mide por la estabilidad</text>
+<text x="705" y="180" class="t t-s" text-anchor="middle">«que nada se caiga»</text>
+<text x="705" y="215" class="t t-xs t-m" text-anchor="middle">«en producción nunca lo probaron»</text>
+<rect x="420" y="20" width="60" height="250" rx="3" style="fill:var(--line);stroke:var(--muted);stroke-width:1"/>
+<path d="M420 60H480M420 100H480M420 140H480M420 180H480M420 220H480M450 20V60M435 60V100M465 60V100M450 100V140M435 140V180M465 140V180M450 180V220M435 220V270M465 220V270" style="stroke:var(--card);stroke-width:1.5"/>
+<text x="450" y="286" class="t t-xs t-b" text-anchor="middle">el muro</text>
+<path d="M300 34Q450 -30 600 34" class="ln" style="stroke-width:2" marker-end="url(#m01d1-a)"/>
+<rect x="395" y="0" width="110" height="20" rx="4" class="caja"/>
+<text x="450" y="14" class="t t-xs t-b" text-anchor="middle">paquete 1.5.0</text>
+<path d="M600 252Q450 350 300 252" class="ln s-warm" style="stroke-width:2;stroke-dasharray:6 4" marker-end="url(#m01d1-w)"/>
+<text x="450" y="322" class="t t-xs k-warm t-b" text-anchor="middle">«en producción falla»: tarde y sin contexto</text>
+<rect x="30" y="358" width="520" height="74" rx="8" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.3"/>
+<text x="46" y="380" class="t t-s t-b k-warm">Lo que produce el muro</text>
+<text x="46" y="400" class="t t-s">lotes grandes y raros · ventana de cambio el sábado</text>
+<text x="46" y="418" class="t t-s">aprobaciones lentas · búsqueda de culpables</text>
+<rect x="570" y="358" width="300" height="74" rx="8" class="c-enl"/>
+<text x="586" y="380" class="t t-s t-b k-enl">Lo que propone DevOps</text>
+<text x="586" y="400" class="t t-s">una sola meta compartida:</text>
+<text x="586" y="418" class="t t-s">que el cambio llegue al cliente y funcione</text>
+</svg></div><figcaption><b>El muro entre desarrollo y operación.</b> A la izquierda, desarrollo: Diego con su lista de cambios, medido por la velocidad («funciones nuevas, cuanto antes»). A la derecha, operación: los servidores de producción, medidos por la estabilidad («que nada se caiga»). En el medio, un muro gris. Una flecha lleva el paquete de la 1.5.0 por encima del muro, con sus instrucciones; otra vuelve por debajo con las quejas («en producción falla»), que llegan tarde y sin contexto. Abajo, en naranja, lo que produce el muro: lotes grandes, ventanas de cambio el sábado, aprobaciones lentas y la búsqueda de culpables. Abajo a la derecha, en verde, lo que propone DevOps: una sola meta compartida, que el cambio llegue al cliente y funcione.</figcaption></figure><div class="prose"><p>Lo paradójico es que el muro causa lo que teme. Un cambio grande y raro tiene muchas piezas que pueden fallar y es difícil de deshacer; uno pequeño y frecuente se entiende, se prueba y se revierte en minutos.</p><p><b>DevOps</b> es el nombre de la respuesta. No es un cargo, ni una herramienta, ni un equipo nuevo que se pone entre los otros dos (aunque muchas empresas lo usen así). Es una forma de trabajar en la que quienes construyen el software y quienes lo operan comparten la meta, la responsabilidad y las herramientas, y en la que el camino del cambio hasta producción se automatiza hasta que entregar deja de dar miedo. En Tienda Ejemplo, esa forma de trabajar la empuja <b>Gonzalo Zambrano</b>, el ingeniero de plataforma: lleva el servicio de Diego del commit a producción y lo opera con él.</p></div></section>
+<section><h2>De dónde viene: Agile, Lean y el movimiento DevOps (2009)</h2><div class="prose"><p>DevOps junta dos ideas más viejas, una del software y otra de las fábricas.</p><p>La del software es el <b>Manifiesto Ágil</b> (<i>Agile Manifesto</i>). En febrero de 2001, diecisiete desarrolladores reunidos en Snowbird, Utah, firmaron cuatro valores y doce principios contra los proyectos largos que entregaban todo al final. El primero de esos principios habla de entregar software valioso «temprano y continuamente». Scrum, Kanban y las métricas de flujo de un equipo están en <a href="https://aaramirez.github.io/desarrollo-de-aplicaciones/03-metodologias.html" target="_blank" rel="noopener">«Ingeniería de software», cap. 3 «Metodologías»</a>. Lo que importa aquí es una grieta que dejó: los equipos ágiles terminaban software funcionando cada dos semanas, y ese software se quedaba esperando el siguiente pase a producción, que seguía siendo trimestral. Agile acercó a desarrollo con el cliente; el muro con operación seguía ahí.</p><p>La de las fábricas es <b>Lean</b> (manufactura esbelta). Viene del <b>Sistema de Producción Toyota</b> (<i>Toyota Production System</i>), que Taiichi Ohno y otros desarrollaron en Japón después de la Segunda Guerra Mundial. Su obsesión es el <b>desperdicio</b> (<i>waste</i>): todo lo que consume tiempo y no agrega valor para el cliente. Las piezas apiladas esperando la siguiente máquina, los traslados, los defectos que se descubren tarde. Dos herramientas de Lean reaparecen en este capítulo: el <b>mapa del flujo de valor</b> (<i>value stream map</i>), que dibuja cada paso desde el pedido hasta la entrega con su tiempo de trabajo y su tiempo de espera, y la idea de que conviene producir en <b>lotes pequeños</b> (<i>small batches</i>), porque un lote grande esconde los problemas hasta el final.</p></div><figure class="fig fig-esquema" id="01-diagrama-2"><div class="lienzo"><svg viewBox="0 0 930 400" style="min-width:760px" role="img" aria-label="De Lean y Agile a DevOps, una línea de tiempo. A la izquierda, la posguerra: el Sistema de Producción Toyota, Lean. 2001: el Manifiesto Ágil en Snowbird. 2008: la charla sobre infraestructura ágil en la conferencia Agile de Toronto. Junio de 2009: 10+ Deploys per Day de Flickr en la conferencia Velocity. Octubre de 2009: los primeros DevOpsDays en Gante, Bélgica, que le dan el nombre. 2010: el libro Continuous Delivery. 2013: la novela The Phoenix Project, con las tres vías. 2014: el primer estudio de DORA. 2018: el libro Accelerate y DORA pasa a Google Cloud. 2024: cinco métricas de entrega. Arriba de la línea, en azul, las ideas del software; abajo, en verde, las de la operación, la comunidad y la medición.">
+<text x="20" y="24" class="t t-s t-b k-red">Arriba: ideas del software</text><text x="20" y="390" class="t t-s t-b k-enl">Abajo: operación, comunidad y medición</text>
+<path d="M20 190H910" class="ln" style="stroke-width:2.5"/>
+<path d="M70 190V240.0" class="ln ln-d"/>
+<circle cx="70" cy="190" r="5" class="caja"/>
+<rect x="4" y="240.0" width="150" height="44" rx="6" class="caja"/>
+<text x="79.0" y="255.0" class="t t-xs t-b " text-anchor="middle">posguerra</text>
+<text x="79.0" y="269.0" class="t t-xs" text-anchor="middle">Sistema de Producción</text>
+<text x="79.0" y="280.0" class="t t-xs t-m" text-anchor="middle">Toyota (Lean)</text>
+<path d="M175 190V92.0" class="ln ln-d"/>
+<circle cx="175" cy="190" r="5" class="c-red"/>
+<rect x="100.0" y="48.0" width="150" height="44" rx="6" class="c-red"/>
+<text x="175.0" y="63.0" class="t t-xs t-b k-red" text-anchor="middle">2001</text>
+<text x="175.0" y="77.0" class="t t-xs" text-anchor="middle">Manifiesto Ágil</text>
+<text x="175.0" y="88.0" class="t t-xs t-m" text-anchor="middle">Snowbird, Utah</text>
+<path d="M285 190V296.0" class="ln ln-d"/>
+<circle cx="285" cy="190" r="5" class="c-enl"/>
+<rect x="210.0" y="296.0" width="150" height="44" rx="6" class="c-enl"/>
+<text x="285.0" y="311.0" class="t t-xs t-b k-enl" text-anchor="middle">2008</text>
+<text x="285.0" y="325.0" class="t t-xs" text-anchor="middle">«infraestructura ágil»</text>
+<text x="285.0" y="336.0" class="t t-xs t-m" text-anchor="middle">conferencia de Toronto</text>
+<path d="M385 190V240.0" class="ln ln-d"/>
+<circle cx="385" cy="190" r="5" class="c-enl"/>
+<rect x="310.0" y="240.0" width="150" height="44" rx="6" class="c-enl"/>
+<text x="385.0" y="255.0" class="t t-xs t-b k-enl" text-anchor="middle">jun. 2009</text>
+<text x="385.0" y="269.0" class="t t-xs" text-anchor="middle">«10+ Deploys per Day»</text>
+<text x="385.0" y="280.0" class="t t-xs t-m" text-anchor="middle">Flickr en Velocity</text>
+<path d="M480 190V142.0" class="ln ln-d"/>
+<circle cx="480" cy="190" r="5" class="c-enl"/>
+<rect x="405.0" y="98.0" width="150" height="44" rx="6" class="c-enl"/>
+<text x="480.0" y="113.0" class="t t-xs t-b k-enl" text-anchor="middle">oct. 2009</text>
+<text x="480.0" y="127.0" class="t t-xs" text-anchor="middle">DevOpsDays en Gante</text>
+<text x="480.0" y="138.0" class="t t-xs t-m" text-anchor="middle">nace el nombre</text>
+<path d="M572 190V92.0" class="ln ln-d"/>
+<circle cx="572" cy="190" r="5" class="c-red"/>
+<rect x="497.0" y="48.0" width="150" height="44" rx="6" class="c-red"/>
+<text x="572.0" y="63.0" class="t t-xs t-b k-red" text-anchor="middle">2010</text>
+<text x="572.0" y="77.0" class="t t-xs" text-anchor="middle">«Continuous Delivery»</text>
+<text x="572.0" y="88.0" class="t t-xs t-m" text-anchor="middle">Humble y Farley</text>
+<path d="M628 190V296.0" class="ln ln-d"/>
+<circle cx="628" cy="190" r="5" class="c-red"/>
+<rect x="553.0" y="296.0" width="150" height="44" rx="6" class="c-red"/>
+<text x="628.0" y="311.0" class="t t-xs t-b k-red" text-anchor="middle">2013</text>
+<text x="628.0" y="325.0" class="t t-xs" text-anchor="middle">«The Phoenix Project»</text>
+<text x="628.0" y="336.0" class="t t-xs t-m" text-anchor="middle">las tres vías</text>
+<path d="M715 190V240.0" class="ln ln-d"/>
+<circle cx="715" cy="190" r="5" class="c-enl"/>
+<rect x="640.0" y="240.0" width="150" height="44" rx="6" class="c-enl"/>
+<text x="715.0" y="255.0" class="t t-xs t-b k-enl" text-anchor="middle">2014</text>
+<text x="715.0" y="269.0" class="t t-xs" text-anchor="middle">primer estudio</text>
+<text x="715.0" y="280.0" class="t t-xs t-m" text-anchor="middle">de DORA</text>
+<path d="M790 190V142.0" class="ln ln-d"/>
+<circle cx="790" cy="190" r="5" class="c-red"/>
+<rect x="715.0" y="98.0" width="150" height="44" rx="6" class="c-red"/>
+<text x="790.0" y="113.0" class="t t-xs t-b k-red" text-anchor="middle">2018</text>
+<text x="790.0" y="127.0" class="t t-xs" text-anchor="middle">«Accelerate»; DORA</text>
+<text x="790.0" y="138.0" class="t t-xs t-m" text-anchor="middle">pasa a Google Cloud</text>
+<path d="M860 190V296.0" class="ln ln-d"/>
+<circle cx="860" cy="190" r="5" class="c-enl"/>
+<rect x="776" y="296.0" width="150" height="44" rx="6" class="c-enl"/>
+<text x="851.0" y="311.0" class="t t-xs t-b k-enl" text-anchor="middle">2024</text>
+<text x="851.0" y="325.0" class="t t-xs" text-anchor="middle">cinco métricas</text>
+<text x="851.0" y="336.0" class="t t-xs t-m" text-anchor="middle">de entrega</text>
+</svg></div><figcaption><b>De Lean y Agile a DevOps: una línea de tiempo.</b> Una línea horizontal con hitos. A la izquierda, en gris, la posguerra: el Sistema de Producción Toyota (Lean). 2001: el Manifiesto Ágil en Snowbird. 2008: la charla sobre «infraestructura ágil» en la conferencia Agile de Toronto. Junio de 2009: «10+ Deploys per Day» de Flickr en la conferencia Velocity. Octubre de 2009: los primeros DevOpsDays en Gante, Bélgica, que le dan el nombre. 2010: el libro «Continuous Delivery». 2013: la novela «The Phoenix Project», con las tres vías. 2014: el primer estudio de DORA. 2018: el libro «Accelerate» y DORA pasa a Google Cloud. 2024: cinco métricas de entrega. Arriba de la línea, en azul, las ideas del software; abajo, en verde, las de la operación.</figcaption></figure><div class="prose"><p>El movimiento DevOps empezó en conferencias, entre gente de operación que estaba harta del muro. En 2008, en la conferencia Agile de Toronto, Andrew Shafer y Patrick Debois, un consultor belga, conversaron sobre <b>infraestructura ágil</b> (<i>agile infrastructure</i>): aplicar las ideas ágiles a los servidores. En junio de 2009, en la conferencia Velocity de San José (California), John Allspaw y Paul Hammond, de operación y de desarrollo de Flickr, dieron la charla «10+ Deploys per Day: Dev and Ops Cooperation at Flickr». Contaban que desplegaban más de diez veces por día porque desarrollo y operación trabajaban juntos: infraestructura automatizada, control de versiones compartido, despliegues de un solo paso, métricas a la vista de todos y confianza en lugar de culpas.</p><p>Debois vio la charla por internet y, en octubre de 2009, organizó en Gante (Bélgica) una conferencia para desarrolladores y gente de operación. La llamó <b>DevOpsDays</b>. El nombre corto, <i>devops</i>, se quedó como etiqueta en Twitter y después como nombre del movimiento. En 2010 Jez Humble y David Farley publicaron «Continuous Delivery», el libro que describió el pipeline de despliegue que este curso construye. En 2013, Gene Kim, Kevin Behr y George Spafford publicaron «The Phoenix Project», una novela que aplica las ideas de Lean a la informática. Y desde 2014, el grupo que después se llamaría <b>DORA</b> mide con encuestas qué hacen distinto los equipos que entregan bien.</p></div></section>
+<section><h2>Las tres vías: flujo, retroalimentación y aprendizaje continuo</h2><div class="prose"><p>«The Phoenix Project» y, después, «The DevOps Handbook» (2016, de Gene Kim, Jez Humble, Patrick Debois y John Willis) ordenan DevOps en <b>tres vías</b> (<i>The Three Ways</i>). Son tres principios, y casi todo lo que hace el curso se cuelga de alguno.</p></div><div class="analogia"><b>Imagínalo así</b><p>Piensa en una carrera de relevos. La primera vía es que el testigo pase rápido y sin caerse de un corredor al siguiente, hasta la meta. La segunda es que, si el testigo se cae, el que viene detrás lo grite al instante y no al final de la carrera. La tercera es que, después de cada carrera, el equipo mire el video y practique las entregas que fallaron, en lugar de buscar a quién echarle la culpa.</p></div><div class="prose"><p><b>La primera vía: el flujo</b> (<i>flow</i>). El trabajo tiene que moverse de izquierda a derecha, de desarrollo a operación y al cliente, lo más rápido y parejo posible. Para eso se mira el <b>sistema completo</b>, no cada etapa por separado; se hacen visibles las colas; se trabaja en lotes pequeños; se limita el <b>trabajo en curso</b> (<i>work in progress</i>, WIP), lo empezado y sin terminar; se reducen los traspasos entre equipos y se automatiza lo repetible. Nunca se pasa un defecto conocido a la etapa siguiente. En el curso, es la vía de Git con ramas cortas (capítulo 2), la integración continua (capítulo 3), las imágenes que se construyen una vez (capítulo 4) y los despliegues automáticos (capítulo 6).</p><p><b>La segunda vía: la retroalimentación</b> (<i>feedback</i>). La información tiene que volver de derecha a izquierda, rápido. Si un cambio rompe algo, quien lo hizo tiene que saberlo en minutos, mientras todavía recuerda qué tocó, y no tres semanas después en un correo de operación. Por eso las pruebas corren en cada cambio, el servicio expone sus métricas, los problemas se ven en un panel y quien escribe el código también recibe las alertas. En el curso, es la vía de la observabilidad (capítulo 9) y de los objetivos de servicio (capítulo 10). En Toyota se llamaba la cuerda <b>andon</b>: cualquier operario podía tirar de ella y detener la línea si veía un defecto.</p><p><b>La tercera vía: el aprendizaje continuo y la experimentación</b> (<i>continual learning and experimentation</i>). Un equipo que tiene miedo de equivocarse esconde los errores, y así los repite. La tercera vía pide poder experimentar, estudiar los fallos sin buscar culpables (los <b>postmortems sin culpables</b> del capítulo 10), reservar tiempo para mejorar el trabajo diario y practicar fallar a propósito, como en la ingeniería del caos.</p></div><figure class="fig fig-esquema" id="01-diagrama-3"><div class="lienzo"><svg viewBox="0 0 900 470" style="min-width:740px" role="img" aria-label="Las tres vías. Tres franjas con la misma fila de etapas: desarrollo, pipeline, producción y cliente. Primera vía, el flujo: una flecha azul gruesa de izquierda a derecha, con la nota lotes pequeños, sin traspasos, sin defectos que pasen. Segunda vía, la retroalimentación: la flecha azul y, debajo, flechas verdes que vuelven de derecha a izquierda desde producción y desde el pipeline: una prueba roja en minutos y una alerta a quien hizo el cambio. Tercera vía, el aprendizaje: un bucle naranja con el ciclo experimentar, fallar en pequeño, estudiar sin culpas y mejorar. A la derecha de cada franja, los capítulos del curso que la trabajan.">
+<defs>
+<marker id="m01d3-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker>
+<marker id="m01d3-v" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker>
+<marker id="m01d3-n" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker>
+</defs>
+<g>
+<text x="20" y="30" class="t t-b k-red">1 · El flujo</text>
+<rect x="20" y="42" width="110" height="34" rx="6" class="caja"/><text x="75" y="64" class="t t-s" text-anchor="middle">desarrollo</text>
+<rect x="190" y="42" width="110" height="34" rx="6" class="caja"/><text x="245" y="64" class="t t-s" text-anchor="middle">pipeline</text>
+<rect x="360" y="42" width="110" height="34" rx="6" class="caja"/><text x="415" y="64" class="t t-s" text-anchor="middle">producción</text>
+<rect x="530" y="42" width="110" height="34" rx="6" class="caja"/><text x="585" y="64" class="t t-s" text-anchor="middle">cliente</text>
+<path d="M30 92H630" class="s-red" style="stroke-width:5;fill:none" marker-end="url(#m01d3-b)"/>
+<text x="330" y="114" class="t t-xs" text-anchor="middle">lotes pequeños · sin traspasos · ningún defecto pasa a la etapa siguiente</text>
+<rect x="680" y="42" width="200" height="72" rx="6" class="c-red"/><text x="780" y="66" class="t t-xs t-b k-red" text-anchor="middle">en el curso</text><text x="780" y="84" class="t t-xs" text-anchor="middle">Git (2) · integración (3)</text><text x="780" y="100" class="t t-xs" text-anchor="middle">imágenes (4) · entrega (6)</text>
+</g>
+<path d="M20 134H880" class="ln ln-d"/>
+<g>
+<text x="20" y="166" class="t t-b k-enl">2 · La retroalimentación</text>
+<rect x="20" y="178" width="110" height="34" rx="6" class="caja"/><text x="75" y="200" class="t t-s" text-anchor="middle">desarrollo</text>
+<rect x="190" y="178" width="110" height="34" rx="6" class="caja"/><text x="245" y="200" class="t t-s" text-anchor="middle">pipeline</text>
+<rect x="360" y="178" width="110" height="34" rx="6" class="caja"/><text x="415" y="200" class="t t-s" text-anchor="middle">producción</text>
+<rect x="530" y="178" width="110" height="34" rx="6" class="caja"/><text x="585" y="200" class="t t-s" text-anchor="middle">cliente</text>
+<path d="M30 226H630" class="s-red" style="stroke-width:3;fill:none;opacity:.5" marker-end="url(#m01d3-b)"/>
+<path d="M245 240Q160 262 80 242" class="s-enl" style="stroke-width:2.5;fill:none" marker-end="url(#m01d3-v)"/>
+<text x="165" y="271" class="t t-xs" text-anchor="middle">una prueba roja en minutos</text>
+<path d="M415 240Q250 320 80 248" class="s-enl" style="stroke-width:2.5;fill:none" marker-end="url(#m01d3-v)"/>
+<text x="330" y="295" class="t t-xs" text-anchor="middle">una alerta a quien hizo el cambio</text>
+<rect x="680" y="178" width="200" height="72" rx="6" class="c-enl"/><text x="780" y="202" class="t t-xs t-b k-enl" text-anchor="middle">en el curso</text><text x="780" y="220" class="t t-xs" text-anchor="middle">pruebas (3) · observabilidad (9)</text><text x="780" y="236" class="t t-xs" text-anchor="middle">objetivos de servicio (10)</text>
+</g>
+<path d="M20 300H880" class="ln ln-d"/>
+<g>
+<text x="20" y="332" class="t t-b k-fis">3 · El aprendizaje continuo</text>
+<ellipse cx="330" cy="398" rx="250" ry="50" class="s-fis" style="fill:none;stroke-width:2.5"/>
+<path d="M560 380l8 -10l4 14z" class="k-fis"/>
+<path d="M100 416l-8 10l-4 -14z" class="k-fis"/>
+<rect x="250" y="336" width="160" height="26" rx="6" class="c-fis"/><text x="330" y="354" class="t t-s" text-anchor="middle">experimentar</text>
+<rect x="490" y="386" width="140" height="26" rx="6" class="c-fis"/><text x="560" y="404" class="t t-s" text-anchor="middle">fallar en pequeño</text>
+<rect x="240" y="434" width="180" height="26" rx="6" class="c-fis"/><text x="330" y="452" class="t t-s" text-anchor="middle">estudiar sin culpas</text>
+<rect x="40" y="386" width="120" height="26" rx="6" class="c-fis"/><text x="100" y="404" class="t t-s" text-anchor="middle">mejorar</text>
+<rect x="680" y="350" width="200" height="72" rx="6" class="c-fis"/><text x="780" y="374" class="t t-xs t-b k-fis" text-anchor="middle">en el curso</text><text x="780" y="392" class="t t-xs" text-anchor="middle">postmortems sin culpables</text><text x="780" y="408" class="t t-xs" text-anchor="middle">e ingeniería del caos (10)</text>
+</g>
+</svg></div><figcaption><b>Las tres vías.</b> Tres franjas, de arriba abajo, con la misma fila de etapas: desarrollo, pipeline, producción y cliente. Primera vía, el flujo: una flecha azul gruesa de izquierda a derecha, con la nota «lotes pequeños, sin traspasos, sin defectos que pasen». Segunda vía, la retroalimentación: la flecha azul y, debajo, flechas verdes que vuelven de derecha a izquierda desde producción y desde el pipeline («una prueba roja en minutos», «una alerta a quien hizo el cambio»). Tercera vía, el aprendizaje: las mismas flechas cerradas en un bucle naranja con un ciclo «experimentar, fallar en pequeño, estudiar sin culpas, mejorar». A la derecha de cada franja, los capítulos del curso que la trabajan.</figcaption></figure><div class="prose"><p>Las tres vías no son una lista de herramientas: un equipo puede tener el mejor servidor de integración continua y seguir esperando cuatro días a un comité. Lo que decide es dónde se pierde el tiempo, y eso se ve en el flujo de valor.</p></div></section>
+<section><h2>El flujo de valor de un cambio, de la idea a producción</h2><div class="prose"><p>El <b>flujo de valor</b> (<i>value stream</i>) de un cambio son todos los pasos por los que pasa, desde que alguien lo pide hasta que funciona en manos del cliente. Dibujarlo es el ejercicio más útil para empezar con DevOps, porque casi siempre muestra lo mismo: el trabajo de verdad es una fracción pequeña del tiempo, y el resto es espera.</p><p>Gonzalo lo dibujó con Diego para la 1.5.0, tal como se hacían los cambios hasta hace unos meses. Las horas son de reloj, no de trabajo: cuentan las noches y los fines de semana, porque el cliente también los cuenta. Las cifras son de ejemplo, inventadas para el curso, pero el patrón es el que aparece al dibujar el flujo de casi cualquier equipo.</p><div class="tbl"><table><thead><tr><th>Etapa</th><th>Quién</th><th>Espera antes</th><th>Trabajo</th></tr></thead><tbody><tr><td>Priorizar el pedido de Olga</td><td>Diego</td><td>40 h</td><td>1 h</td></tr><tr><td>Programar y probar en su máquina</td><td>Diego</td><td>0</td><td>6 h</td></tr><tr><td>Revisión del pull request</td><td>otro desarrollador (traspaso)</td><td>16 h</td><td>1 h</td></tr><tr><td>Pruebas manuales de calidad</td><td>calidad (traspaso)</td><td>2 días</td><td>4 h</td></tr><tr><td>Comité de cambios semanal</td><td>comité (traspaso)</td><td>4 días</td><td>1 h</td></tr><tr><td>Despliegue manual el sábado</td><td>operación (traspaso)</td><td>2,5 días</td><td>3 h</td></tr></tbody></table></div><p>La suma da 276 horas, once días y medio, de las que solo 16 son trabajo. La <b>eficiencia del flujo</b> (<i>flow efficiency</i>), el trabajo dividido por el tiempo total, es de 5,8 %: durante el 94 % del tiempo, nadie está haciendo nada con el cambio. Y cuatro de las seis etapas son <b>traspasos</b> (<i>handoffs</i>): el trabajo cambia de manos, entra en la cola de otro equipo y espera su turno.</p></div><figure class="fig fig-flujo" id="01-diagrama-4"><div class="lienzo"><svg viewBox="0 0 900 420" style="min-width:740px" role="img" aria-label="El flujo de valor de la 1.5.0, como era. Seis cajas en fila, una por etapa, con quién la hace: priorizar el pedido de Olga (Diego), programar y probar (Diego), revisión del pull request (otro desarrollador), pruebas manuales (calidad), comité de cambios semanal (comité) y despliegue manual el sábado (operación). Debajo, una línea de tiempo en escalera: los escalones altos, en gris, son esperas de 40 horas, 0, 16 horas, 2 días, 4 días y 2,5 días; los bajos, en azul, son trabajo de 1, 6, 1, 4, 1 y 3 horas. Las flechas que cruzan de un equipo a otro llevan una marca naranja de traspaso: cuatro. Una llave marca dónde empieza el tiempo que mide DORA: el commit, al terminar de programar. A la derecha, el resumen: 276 horas de entrega, 16 de trabajo, eficiencia del 5,8 por ciento y 4 traspasos.">
+<defs><marker id="m01d4-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker><marker id="m01d4-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-warm"/></marker></defs>
+<rect x="20" y="30" width="125" height="74" rx="8" class="c-red"/>
+<text x="82.5" y="52" class="t t-s t-b" text-anchor="middle">Priorizar el</text>
+<text x="82.5" y="68" class="t t-s t-b" text-anchor="middle">pedido de Olga</text>
+<text x="82.5" y="90" class="t t-xs t-m" text-anchor="middle">Diego</text>
+<path d="M20 160H95.0" style="stroke:var(--muted);stroke-width:3"/>
+<text x="57.5" y="150" class="t t-s t-b" text-anchor="middle">40 h</text>
+<path d="M95.0 160V200H163" class="s-red" style="stroke-width:3;fill:none"/>
+<path d="M163 200V160" class="s-red" style="stroke-width:1.2;fill:none;stroke-dasharray:2 3"/>
+<text x="124.0" y="220" class="t t-s k-red t-b" text-anchor="middle">1 h</text>
+<rect x="163" y="30" width="125" height="74" rx="8" class="c-red"/>
+<text x="225.5" y="52" class="t t-s t-b" text-anchor="middle">Programar y</text>
+<text x="225.5" y="68" class="t t-s t-b" text-anchor="middle">probar</text>
+<text x="225.5" y="90" class="t t-xs t-m" text-anchor="middle">Diego</text>
+<path d="M146 67H161" class="ln " style="stroke-width:2" marker-end="url(#m01d4-a)"/>
+<path d="M163 160H238.0" style="stroke:var(--muted);stroke-width:3"/>
+<text x="200.5" y="150" class="t t-s t-b" text-anchor="middle">0</text>
+<path d="M238.0 160V200H306" class="s-red" style="stroke-width:3;fill:none"/>
+<path d="M306 200V160" class="s-red" style="stroke-width:1.2;fill:none;stroke-dasharray:2 3"/>
+<text x="267.0" y="220" class="t t-s k-red t-b" text-anchor="middle">6 h</text>
+<rect x="306" y="30" width="125" height="74" rx="8" class="c-fis"/>
+<text x="368.5" y="52" class="t t-s t-b" text-anchor="middle">Revisión del</text>
+<text x="368.5" y="68" class="t t-s t-b" text-anchor="middle">pull request</text>
+<text x="368.5" y="90" class="t t-xs t-m" text-anchor="middle">otro desarrollador</text>
+<path d="M289 67H304" class="ln s-warm" style="stroke-width:2" marker-end="url(#m01d4-w)"/>
+<path d="M306 160H381.0" style="stroke:var(--muted);stroke-width:3"/>
+<text x="343.5" y="150" class="t t-s t-b" text-anchor="middle">16 h</text>
+<path d="M381.0 160V200H449" class="s-red" style="stroke-width:3;fill:none"/>
+<path d="M449 200V160" class="s-red" style="stroke-width:1.2;fill:none;stroke-dasharray:2 3"/>
+<text x="410.0" y="220" class="t t-s k-red t-b" text-anchor="middle">1 h</text>
+<text x="297.0" y="122" class="t t-xs k-warm t-b" text-anchor="middle">traspaso</text>
+<rect x="449" y="30" width="125" height="74" rx="8" class="c-fis"/>
+<text x="511.5" y="52" class="t t-s t-b" text-anchor="middle">Pruebas</text>
+<text x="511.5" y="68" class="t t-s t-b" text-anchor="middle">manuales</text>
+<text x="511.5" y="90" class="t t-xs t-m" text-anchor="middle">calidad</text>
+<path d="M432 67H447" class="ln s-warm" style="stroke-width:2" marker-end="url(#m01d4-w)"/>
+<path d="M449 160H524.0" style="stroke:var(--muted);stroke-width:3"/>
+<text x="486.5" y="150" class="t t-s t-b" text-anchor="middle">2 días</text>
+<path d="M524.0 160V200H592" class="s-red" style="stroke-width:3;fill:none"/>
+<path d="M592 200V160" class="s-red" style="stroke-width:1.2;fill:none;stroke-dasharray:2 3"/>
+<text x="553.0" y="220" class="t t-s k-red t-b" text-anchor="middle">4 h</text>
+<text x="440.0" y="122" class="t t-xs k-warm t-b" text-anchor="middle">traspaso</text>
+<rect x="592" y="30" width="125" height="74" rx="8" class="c-fis"/>
+<text x="654.5" y="52" class="t t-s t-b" text-anchor="middle">Comité de</text>
+<text x="654.5" y="68" class="t t-s t-b" text-anchor="middle">cambios semanal</text>
+<text x="654.5" y="90" class="t t-xs t-m" text-anchor="middle">comité</text>
+<path d="M575 67H590" class="ln s-warm" style="stroke-width:2" marker-end="url(#m01d4-w)"/>
+<path d="M592 160H667.0" style="stroke:var(--muted);stroke-width:3"/>
+<text x="629.5" y="150" class="t t-s t-b" text-anchor="middle">4 días</text>
+<path d="M667.0 160V200H735" class="s-red" style="stroke-width:3;fill:none"/>
+<path d="M735 200V160" class="s-red" style="stroke-width:1.2;fill:none;stroke-dasharray:2 3"/>
+<text x="696.0" y="220" class="t t-s k-red t-b" text-anchor="middle">1 h</text>
+<text x="583.0" y="122" class="t t-xs k-warm t-b" text-anchor="middle">traspaso</text>
+<rect x="735" y="30" width="125" height="74" rx="8" class="c-fis"/>
+<text x="797.5" y="52" class="t t-s t-b" text-anchor="middle">Despliegue</text>
+<text x="797.5" y="68" class="t t-s t-b" text-anchor="middle">manual el sábado</text>
+<text x="797.5" y="90" class="t t-xs t-m" text-anchor="middle">operación</text>
+<path d="M718 67H733" class="ln s-warm" style="stroke-width:2" marker-end="url(#m01d4-w)"/>
+<path d="M735 160H810.0" style="stroke:var(--muted);stroke-width:3"/>
+<text x="772.5" y="150" class="t t-s t-b" text-anchor="middle">2,5 días</text>
+<path d="M810.0 160V200H878" class="s-red" style="stroke-width:3;fill:none"/>
+<text x="839.0" y="220" class="t t-s k-red t-b" text-anchor="middle">3 h</text>
+<text x="726.0" y="122" class="t t-xs k-warm t-b" text-anchor="middle">traspaso</text>
+<text x="20" y="136" class="t t-xs t-m">espera</text><text x="20" y="242" class="t t-xs t-m">trabajo</text>
+<path d="M290 262V272H860V262" class="ln" style="stroke-width:1.5"/>
+<text x="575" y="290" class="t t-s" text-anchor="middle">el tiempo de entrega que mide DORA: del commit a producción, 229 h</text>
+<rect x="20" y="314" width="860" height="86" rx="8" class="caja"/>
+<text x="127.5" y="352" class="t t-b k-warm" style="font-size:22px" text-anchor="middle">276 h</text>
+<text x="127.5" y="378" class="t t-s" text-anchor="middle">tiempo de entrega (11,5 días)</text>
+<text x="342.5" y="352" class="t t-b k-red" style="font-size:22px" text-anchor="middle">16 h</text>
+<text x="342.5" y="378" class="t t-s" text-anchor="middle">de trabajo de verdad</text>
+<text x="557.5" y="352" class="t t-b k-warm" style="font-size:22px" text-anchor="middle">5,8 %</text>
+<text x="557.5" y="378" class="t t-s" text-anchor="middle">eficiencia del flujo</text>
+<text x="772.5" y="352" class="t t-b k-warm" style="font-size:22px" text-anchor="middle">4</text>
+<text x="772.5" y="378" class="t t-s" text-anchor="middle">traspasos entre equipos</text>
+</svg></div><figcaption><b>El flujo de valor de la 1.5.0, como era.</b> Seis cajas en fila, de izquierda a derecha, una por etapa, con quién la hace. Debajo de la fila, una línea de tiempo en escalera: los escalones altos, en gris, son esperas (40 h, 16 h, 2 días, 4 días y 2,5 días); los bajos, en azul, son trabajo (1 h, 6 h, 1 h, 4 h, 1 h y 3 h). Las flechas entre cajas que cruzan de un equipo a otro llevan una marca naranja de traspaso. Una llave abajo marca dónde empieza el tiempo que mide DORA: el commit, al terminar de programar. A la derecha, el resumen: 276 h de entrega, 16 h de trabajo, eficiencia del 5,8 % y 4 traspasos.</figcaption></figure><div class="prose"><p>El mapa cambia la pregunta. Aunque Diego programara el doble de rápido, ganaría tres horas sobre 276: las horas están en las colas. Ahí está el patrón de este capítulo: <b>optimizar el flujo completo del cambio, no cada etapa por separado</b>.</p><p>Cada espera tiene su remedio en el curso. Los cambios pequeños se revisan el mismo día (capítulo 2). Las pruebas manuales de dos días se vuelven un pipeline que corre en minutos en cada commit (capítulo 3). El comité semanal se reemplaza, para los cambios de bajo riesgo, por un <b>cambio estándar</b> con aprobación automática cuando el pipeline pasa (capítulo 11). El despliegue manual del sábado se vuelve un despliegue automático, gradual y reversible (capítulo 6). El laboratorio te deja aplicarlas una por una.</p></div><div class="lab" id="01-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3>El flujo de valor de un cambio: quita esperas y traspasos y mira cómo baja el tiempo de entrega</h3></div><p class="hint">Activa las mejoras una por una (el tablero con límite de trabajo en curso, la revisión el mismo día, el pipeline de integración continua, la aprobación automática y el despliegue automático) y mira cómo cambia la línea de tiempo de la 1.5.0, el tiempo de entrega, el tiempo desde el commit, la eficiencia del flujo y los traspasos. Las horas son de ejemplo, las mismas de <code>cap01_que_es_devops/flujo-de-valor.mjs</code>.</p><style>
+[id="01-lab-1"] .d01a-mej{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:6px 14px;margin:6px 0 10px}
+[id="01-lab-1"] .d01a-mej label{display:flex;gap:8px;align-items:flex-start;font:500 .85rem/1.35 var(--f-body);cursor:pointer}
+[id="01-lab-1"] .d01a-mej input{margin-top:3px;accent-color:var(--accent)}
+[id="01-lab-1"] .d01a-mej small{display:block;color:var(--muted);font-size:.75rem}
+[id="01-lab-1"] .d01a-graf{border:1.5px solid var(--line);border-radius:8px;background:var(--card);padding:6px}
+[id="01-lab-1"] .d01a-graf svg{display:block;width:100%;max-width:620px;margin:0 auto;height:auto;font-family:var(--f-display)}
+[id="01-lab-1"] .d01a-kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:8px;margin:10px 0}
+[id="01-lab-1"] .d01a-kpi div{border:1.5px solid var(--line);border-radius:8px;padding:6px 8px;background:var(--card)}
+[id="01-lab-1"] .d01a-kpi b{display:block;font:700 1.15rem var(--f-display)}
+[id="01-lab-1"] .d01a-kpi span{font:500 .75rem var(--f-body);color:var(--muted)}
+[id="01-lab-1"] .readout.texto{display:block;line-height:1.55;font-family:var(--f-body)}
+</style>
+<p class="hint">Cada barra gris es una espera; cada barra azul, trabajo; en verde, el trabajo de una etapa mejorada. La escala es fija: el flujo original ocupa todo el ancho.</p>
+<div class="d01a-mej" id="d01a-mej" role="group" aria-label="Mejoras que puedes aplicar"></div>
+<div class="btns"><button type="button" id="d01a-todo">Activar todas</button><button type="button" id="d01a-nada">Como era</button></div>
+<div class="d01a-graf"><svg id="d01a-svg" viewBox="0 0 440 300" role="img" aria-label="Línea de tiempo de las seis etapas del cambio 1.5.0 con sus esperas y su trabajo"></svg></div>
+<div class="d01a-kpi" aria-live="polite">
+  <div><b id="d01a-total">—</b><span>tiempo de entrega</span></div>
+  <div><b id="d01a-commit">—</b><span>desde el commit</span></div>
+  <div><b id="d01a-efi">—</b><span>eficiencia del flujo</span></div>
+  <div><b id="d01a-tras">—</b><span>traspasos</span></div>
+</div>
+<div class="readout texto" id="d01a-out" aria-live="polite"></div></div><div class="prose"><p>Prueba a activar solo el pipeline. El tiempo de entrega baja de 11,5 a 9,3 días, pero la eficiencia <b>baja</b> de 5,8 % a 5,5 %: las pruebas pasan de cuatro horas a quince minutos, se ahorra trabajo, y las esperas del comité y del sábado siguen ahí. Automatizar una etapa sin tocar las colas acelera poco. Con las cinco mejoras, el cambio llega en 20 horas, la eficiencia sube al 42,5 % y no queda ningún traspaso. Desde el commit hasta producción, 5 horas. Y fíjate en una etapa que no tiene mejora: programar. Las 6 horas de Diego son el valor; lo que se quita es lo que hay alrededor.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>El flujo de valor de la 1.5.0 en la terminal</h3></div><p>Vas a descargar el proyecto del curso y a correr el mismo cálculo del laboratorio. Necesitas Node 22.18 o más nuevo (<code>node --version</code> te lo dice); el proyecto no tiene dependencias, así que no hace falta <code>npm install</code>.</p><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>curl.exe -L -o pedidos-devops.zip https://aaramirez.github.io/devops/pedidos-devops.zip</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>tar -xf pedidos-devops.zip</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>cd pedidos-devops</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap01_que_es_devops/flujo-de-valor.mjs</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap01_que_es_devops/flujo-de-valor.mjs --mejorar pruebas</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap01_que_es_devops/flujo-de-valor.mjs --todo</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>curl -L -o pedidos-devops.zip https://aaramirez.github.io/devops/pedidos-devops.zip</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>unzip pedidos-devops.zip</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>cd pedidos-devops</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap01_que_es_devops/flujo-de-valor.mjs</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap01_que_es_devops/flujo-de-valor.mjs --mejorar pruebas</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap01_que_es_devops/flujo-de-valor.mjs --todo</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps"><li><span>En la primera salida, suma a ojo las esperas y compáralas con el trabajo.</span></li><li><span>Prueba otras combinaciones con <code>--mejorar</code>, separadas por comas, por ejemplo <code>--mejorar revision,aprobacion</code>. Los nombres son <code>priorizar</code>, <code>revision</code>, <code>pruebas</code>, <code>aprobacion</code> y <code>despliegue</code>.</span></li><li><span>Abre <code>cap01_que_es_devops/flujo-de-valor.mjs</code> y cambia la espera del comité de 96 a 24 horas. Vuelve a correrlo.</span></li></ol><p><b>Qué observar:</b> la primera salida termina en <code>Tiempo de entrega: 11,5 días (276 h), de las que 16 h son trabajo.</code> y <code>Eficiencia del flujo: 5,8 %. Traspasos: 4.</code> Con <code>--mejorar pruebas</code>, la entrega baja a 9,3 días, pero la eficiencia baja a 5,5 %. Con <code>--todo</code>, la entrega queda en 20 h, la eficiencia en 42,5 %, sin traspasos, y <code>Desde el commit hasta producción: 5 h.</code> Con el comité en 24 horas, la entrega baja a 8,5 días (204 h) sin cambiar una línea del servicio. Ninguna combinación toca las 6 horas de programar: lo que se gana sale de las colas.</p></div></section>
+<section><h2>Las métricas DORA: frecuencia de despliegue, tiempo de entrega, tasa de fallos y tiempo de recuperación</h2><div class="prose"><p>El mapa es la foto de un cambio. Para saber si un equipo mejora hace falta medir todos los cambios, igual en todas partes. Eso hace <b>DORA</b> (<i>DevOps Research and Assessment</i>, investigación y evaluación de DevOps), un programa que desde 2014 encuesta cada año a profesionales de la tecnología de todo el mundo. Lo fundaron Nicole Forsgren, Jez Humble y Gene Kim; en 2018 publicaron el libro «Accelerate» con sus resultados, y ese mismo año DORA pasó a ser parte de Google Cloud, que sigue publicando el informe <b>«Accelerate State of DevOps»</b>. El de 2024, el décimo, reunió las respuestas de más de 39.000 profesionales a lo largo de su historia.</p><p>Las métricas se conocen como <b>las cuatro claves</b> (<i>the four keys</i>). Dos miden la <b>velocidad</b> (<i>throughput</i>) con que salen los cambios y dos, su <b>estabilidad</b> (<i>stability</i>):</p><ul><li><b>Frecuencia de despliegue</b> (<i>deployment frequency</i>): cuántas veces se despliega a producción en un periodo.</li><li><b>Tiempo de entrega de los cambios</b> (<i>change lead time</i>): cuánto pasa desde que un cambio entra al control de versiones (el commit) hasta que está desplegado en producción. Empieza en el commit, no en la idea.</li><li><b>Tasa de fallos de los cambios</b> (<i>change fail rate</i>): qué parte de los despliegues causa un problema en producción que pide intervención inmediata, por lo general una reversión o una corrección urgente.</li><li><b>Tiempo de recuperación de un despliegue fallido</b> (<i>failed deployment recovery time</i>): cuánto se tarda en volver a la normalidad después de un despliegue que falló. Hasta 2023 se llamaba tiempo de restauración del servicio (y antes, MTTR); ese año DORA la redefinió para medir solo las fallas que causan los despliegues.</li></ul><p>En 2024 DORA agregó una quinta, la <b>tasa de retrabajo</b> (<i>rework rate</i>): qué parte de los despliegues no estaba planeada y se hizo para corregir un error que vieron los usuarios.</p></div><figure class="fig fig-esquema" id="01-diagrama-5"><div class="lienzo"><svg viewBox="0 0 900 430" style="min-width:740px" role="img" aria-label="Dónde se mide cada métrica DORA. Una línea con el camino de los cambios durante un mes: commits, pipeline, despliegues en producción y, a veces, una falla y su recuperación. Arriba, en azul, las métricas de velocidad: el tiempo de entrega abarca del commit al despliegue; la frecuencia cuenta las marcas de despliegue en el mes; la recuperación va de la falla a la vuelta a la normalidad. Abajo, en naranja, las de estabilidad: la tasa de fallos cuenta los despliegues con una cruz entre todos los despliegues, y la tasa de retrabajo, los despliegues no planeados para corregir un error que vieron los usuarios. A la derecha, la idea que DORA repite: los mejores equipos son buenos en las cinco a la vez; velocidad y estabilidad no se cambian una por otra.">
+<defs><marker id="m01d5-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker></defs>
+<text x="20" y="26" class="t t-b k-red">Velocidad</text>
+<text x="20" y="410" class="t t-b k-warm">Estabilidad</text>
+<path d="M20 200H640" class="ln" style="stroke-width:2"/>
+<text x="640" y="222" class="t t-xs t-m" text-anchor="end">un mes de cambios →</text>
+<circle cx="60" cy="200" r="6" class="caja"/><text x="60" y="186" class="t t-xs" text-anchor="middle">commit</text>
+<rect x="100" y="190" width="70" height="20" rx="4" class="c-tra"/><text x="135" y="204" class="t t-xs" text-anchor="middle">pipeline</text>
+<path d="M200 186V214" class="s-red" style="stroke-width:4"/><text x="200" y="232" class="t t-xs" text-anchor="middle">despliegue</text>
+<path d="M60 150H200" class="s-red" style="stroke-width:2;fill:none" marker-start="url(#m01d5-a)" marker-end="url(#m01d5-a)"/>
+<rect x="40" y="70" width="180" height="56" rx="6" class="c-red"/>
+<text x="130" y="92" class="t t-s t-b k-red" text-anchor="middle">Tiempo de entrega</text>
+<text x="130" y="110" class="t t-xs" text-anchor="middle">del commit a producción</text>
+<path d="M130 126V146" class="ln ln-d"/>
+<path d="M290 186V214M350 186V214M410 186V214M520 186V214M580 186V214" class="s-red" style="stroke-width:4"/>
+<path d="M460 186V214" class="s-warm" style="stroke-width:4"/>
+<path d="M452 236l16 16M468 236l-16 16" class="s-warm" style="stroke-width:3"/>
+<rect x="260" y="70" width="190" height="56" rx="6" class="c-red"/>
+<text x="355" y="92" class="t t-s t-b k-red" text-anchor="middle">Frecuencia de despliegue</text>
+<text x="355" y="110" class="t t-xs" text-anchor="middle">cuántas marcas en el mes</text>
+<path d="M355 126V180" class="ln ln-d"/>
+<path d="M460 150H498" class="s-red" style="stroke-width:2;fill:none" marker-start="url(#m01d5-a)" marker-end="url(#m01d5-a)"/>
+<path d="M498 186V214" class="s-enl" style="stroke-width:4"/>
+<text x="498" y="232" class="t t-xs k-enl" text-anchor="middle">normal</text>
+<rect x="470" y="70" width="170" height="56" rx="6" class="c-red"/>
+<text x="555" y="92" class="t t-s t-b k-red" text-anchor="middle">Recuperación</text>
+<text x="555" y="110" class="t t-xs" text-anchor="middle">de la falla a la normalidad</text>
+<path d="M480 126V146" class="ln ln-d"/>
+<rect x="40" y="290" width="270" height="60" rx="6" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.3"/>
+<text x="175" y="313" class="t t-s t-b k-warm" text-anchor="middle">Tasa de fallos</text>
+<text x="175" y="332" class="t t-xs" text-anchor="middle">despliegues con una cruz ÷ todos</text>
+<path d="M310 300Q420 290 455 258" class="ln ln-d"/>
+<rect x="350" y="296" width="290" height="70" rx="6" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.3"/>
+<text x="495" y="318" class="t t-s t-b k-warm" text-anchor="middle">Tasa de retrabajo (desde 2024)</text>
+<text x="495" y="338" class="t t-xs" text-anchor="middle">despliegues no planeados para corregir</text>
+<text x="495" y="353" class="t t-xs" text-anchor="middle">un error que vieron los usuarios</text>
+<path d="M520 300V256" class="ln ln-d"/>
+<rect x="670" y="120" width="210" height="190" rx="10" class="c-enl"/>
+<text x="775" y="150" class="t t-s t-b k-enl" text-anchor="middle">Lo que DORA repite</text>
+<text x="775" y="178" class="t t-s" text-anchor="middle">los mejores equipos</text>
+<text x="775" y="196" class="t t-s" text-anchor="middle">son buenos en las cinco</text>
+<text x="775" y="214" class="t t-s" text-anchor="middle">a la vez</text>
+<text x="775" y="248" class="t t-s" text-anchor="middle">velocidad y estabilidad</text>
+<text x="775" y="266" class="t t-s" text-anchor="middle">no se cambian</text>
+<text x="775" y="284" class="t t-s" text-anchor="middle">una por otra</text>
+</svg></div><figcaption><b>Dónde se mide cada métrica DORA.</b> Una línea con el camino de un cambio: commit, pipeline, despliegue en producción y, a veces, una falla y su recuperación. Sobre la línea, en azul, las métricas de velocidad: el tiempo de entrega abarca del commit al despliegue; la frecuencia cuenta las marcas de despliegue en un mes; la recuperación va de la falla a la vuelta a la normalidad. Debajo, en naranja, las de estabilidad: la tasa de fallos cuenta los despliegues con una cruz entre todos los despliegues, y la tasa de retrabajo, los despliegues no planeados para corregir un error. A la derecha, la idea que DORA repite: los mejores equipos son buenos en las cinco a la vez; velocidad y estabilidad no se cambian una por otra.</figcaption></figure><div class="prose"><p>El hallazgo más citado de DORA va contra la intuición del muro: <b>la velocidad y la estabilidad no se cambian una por otra</b>. En general, a los mejores equipos les va bien en las cuatro métricas a la vez, y a los peores, mal en todas.</p><p>Cada año, DORA agrupa las respuestas con un análisis estadístico y obtiene <b>niveles de desempeño</b> (<i>performance levels</i>). No los fija de antemano: salen de los datos de ese año, así que cambian de un informe a otro. Los de 2024 fueron estos:</p><div class="tbl"><table><thead><tr><th>Nivel</th><th>Tiempo de entrega</th><th>Frecuencia de despliegue</th><th>Tasa de fallos</th><th>Recuperación</th><th>Equipos</th></tr></thead><tbody><tr><td>Élite</td><td>menos de un día</td><td>a pedido (varias veces por día)</td><td>5 %</td><td>menos de una hora</td><td>19 %</td></tr><tr><td>Alto</td><td>entre un día y una semana</td><td>entre una vez por día y una por semana</td><td>20 %</td><td>menos de un día</td><td>22 %</td></tr><tr><td>Medio</td><td>entre una semana y un mes</td><td>entre una vez por semana y una por mes</td><td>10 %</td><td>menos de un día</td><td>35 %</td></tr><tr><td>Bajo</td><td>entre uno y seis meses</td><td>entre una vez por mes y una cada seis meses</td><td>40 %</td><td>entre una semana y un mes</td><td>25 %</td></tr></tbody></table></div><p>Mira la columna de la tasa de fallos: el nivel medio tiene 10 % y el alto, 20 %. Ese año, los equipos de nivel alto desplegaban más rápido que los del medio, pero con más fallos. Es una de las razones por las que DORA separó la velocidad y la estabilidad en dos factores, y un recordatorio de que estos números describen grupos de equipos, no una escalera. En 2025, el informe cambió de enfoque: se centró en el desarrollo asistido por IA y describió siete perfiles de equipo que combinan el desempeño con el bienestar de las personas.</p><p>Gonzalo midió el servicio de pedidos con el registro de despliegues. De junio a agosto, con el proceso manual del mapa, hubo dos despliegues en 90 días, los dos un sábado a las 22:00, y uno falló. En noviembre, con un primer pipeline, hubo diez:</p><div class="tbl"><table><thead><tr><th>Periodo</th><th>Frecuencia</th><th>Tiempo de entrega (mediana)</th><th>Tasa de fallos</th><th>Recuperación (mediana)</th></tr></thead><tbody><tr><td>Junio a agosto, a mano</td><td>0,7 por mes: bajo</td><td>26,5 días: medio</td><td>50 %: bajo</td><td>2,5 días: bajo</td></tr><tr><td>Noviembre, con pipeline</td><td>2,3 por semana: alto</td><td>29,5 h: alto</td><td>20 %: alto</td><td>1,9 h: alto o medio</td></tr></tbody></table></div><p>Las cifras son de ejemplo, como el mapa. La meta del curso: que la 1.5.0 llegue en menos de un día desde el commit, con un despliegue que se revierta solo si falla.</p></div><div class="lab" id="01-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Calculadora DORA: ingresa los datos de un equipo y mira en qué nivel está</h3></div><p class="hint">Mueve los cuatro deslizadores (despliegues en 30 días, tiempo de entrega, tasa de fallos y tiempo de recuperación) o carga uno de los dos registros del servicio de pedidos, y mira en qué nivel de la tabla de 2024 cae cada métrica. La calculadora usa los niveles del informe como umbrales y clasifica la tasa de fallos por el valor más cercano (en un empate, el peor), igual que <code>cap01_que_es_devops/dora.mjs</code>; es una simplificación, porque DORA no clasifica así a un equipo.</p><style>
+[id="01-lab-2"] .d01b-tabla{overflow-x:auto;margin:10px 0}
+[id="01-lab-2"] .d01b-tbl{width:100%;border-collapse:collapse;font:500 .78rem/1.3 var(--f-body)}
+[id="01-lab-2"] .d01b-tbl th,[id="01-lab-2"] .d01b-tbl td{padding:5px 6px;border:1px solid var(--line);text-align:left;vertical-align:top}
+[id="01-lab-2"] .d01b-tbl th{font:700 .72rem var(--f-display);text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+[id="01-lab-2"] .d01b-tbl td.si{background:var(--accent-soft);outline:2px solid var(--accent);outline-offset:-2px;font-weight:700}
+[id="01-lab-2"] .d01b-tbl td.medio{background:var(--good-soft)}
+[id="01-lab-2"] .ctl output{min-width:9ch}
+[id="01-lab-2"] .readout.texto{display:block;line-height:1.55;font-family:var(--f-body)}
+</style>
+<p class="hint">Las celdas resaltadas son el nivel en que cae cada métrica. La recuperación de menos de un día era igual en el alto y en el medio: se resaltan los dos.</p>
+<div class="btns" id="d01b-pre"><button type="button" data-p="ahora" aria-pressed="false">Noviembre, con pipeline</button><button type="button" data-p="antes" aria-pressed="false">Junio a agosto, a mano</button></div>
+<div class="ctls">
+  <label class="ctl">Despliegues en 30 días <input type="range" id="d01b-f" min="0" max="10" step="1" value="6"><output id="d01b-fo"></output></label>
+  <label class="ctl">Tiempo de entrega (mediana) <input type="range" id="d01b-e" min="0" max="13" step="1" value="4"><output id="d01b-eo"></output></label>
+  <label class="ctl">Tasa de fallos <input type="range" id="d01b-t" min="0" max="60" step="1" value="20"><output id="d01b-to"></output></label>
+  <label class="ctl">Recuperación (mediana) <input type="range" id="d01b-r" min="0" max="9" step="1" value="2"><output id="d01b-ro"></output></label>
+</div>
+<div class="d01b-tabla"><table class="d01b-tbl">
+  <thead><tr><th>Nivel</th><th>Frecuencia</th><th>Entrega</th><th>Fallos</th><th>Recuperación</th></tr></thead>
+  <tbody id="d01b-filas"></tbody>
+</table></div>
+<div class="readout texto" id="d01b-out" aria-live="polite"></div></div><div class="prose"><p>Dos advertencias que el propio DORA repite. Las métricas sirven para que un equipo vea su progreso, no para comparar equipos ni premiar o castigar personas: a quien se le exige subir la frecuencia puede partir un cambio en diez despliegues inútiles. Y miden la entrega, no si lo entregado vale la pena.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Las cuatro claves del servicio de pedidos, desde su registro</h3></div><p>Vas a calcular las métricas de los dos periodos y a mover un despliegue para ver cómo cambian. Desde la carpeta <code>pedidos-devops</code>:</p><div class="cmds"><div class="cmd-panel" data-so="win mac linux"><div class="cmd-l"><code>node cap01_que_es_devops/dora.mjs</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap01_que_es_devops/dora.mjs cap01_que_es_devops/despliegues-antes.json</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps"><li><span>Compara las dos salidas línea por línea.</span></li><li><span>Abre <code>cap01_que_es_devops/despliegues-ahora.json</code> y cambia el <code>"fallo"</code> de la versión 1.3.6 a <code>true</code>, con un <code>"recuperado"</code> media hora después de su <code>"desplegado"</code> (<code>"2026-11-16T12:30:00-05:00"</code>). Vuelve a correr la primera línea.</span></li><li><span>Deshaz el cambio y corre las pruebas del capítulo: <code>node --test "cap01_que_es_devops/*.test.mjs"</code>.</span></li></ol><p><b>Qué observar:</b> la primera línea dice <code>10 despliegues en 30 días.</code> y da alto en frecuencia (<code>2,3 por semana</code>), entrega (<code>29,5 h</code>) y tasa (<code>20 %</code>), y <code>alto o medio</code> en recuperación (<code>1,9 h</code>). La segunda, <code>2 despliegues en 90 días.</code>, con <code>0,7 por mes</code>, <code>26,5 días</code>, <code>50 %</code> y <code>2,5 días</code>. Con el fallo nuevo, la tasa sube a 30 %, a igual distancia del 20 % del nivel alto y del 40 % del bajo; la calculadora elige el peor y dice <code>nivel bajo</code>. La recuperación baja a <code>1,5 h</code>: un solo despliegue mueve mucho una tasa cuando los despliegues son pocos. Las pruebas terminan con <code>pass 7</code>.</p></div></section>
+<section><h2>Ingeniería de plataforma y DevSecOps</h2><div class="prose"><p>Si quien escribe el código también lo lleva a producción, cada desarrollador tendría que saber de pipelines, contenedores, Kubernetes, la nube, métricas y seguridad. Diego es muy bueno con la API de pedidos; no tiene por qué ser experto en todo lo demás. Y si cada equipo arma su propio camino, la empresa termina con veinte formas de hacer lo mismo.</p></div><div class="analogia"><b>Imagínalo así</b><p>Piensa en una ciudad. Cada familia podría cavar su pozo, generar su electricidad y abrir su camino hasta la carretera, pero vive mejor si alguien construye la red de agua, la de luz y las calles, y cada casa solo se conecta. Las familias no pierden libertad: pueden hacer lo que quieran dentro de su casa. Lo que no hacen es reinventar la tubería.</p></div><div class="prose"><p>La <b>ingeniería de plataforma</b> (<i>platform engineering</i>) es esa red. Un <b>equipo de plataforma</b> (<i>platform team</i>) construye y mantiene una <b>plataforma interna para desarrolladores</b> (<i>internal developer platform</i>, IDP): el conjunto de herramientas, plantillas y servicios que los equipos usan por su cuenta, sin abrir un pedido a otro equipo y esperar. El libro «Team Topologies» (2019, de Matthew Skelton y Manuel Pais) le dio nombre a este tipo de equipo y a su meta: reducir la <b>carga cognitiva</b> de los equipos que construyen el producto.</p><p>La idea clave es el <b>camino dorado</b> (<i>golden path</i>), un término que popularizó Spotify: la forma recomendada, ya armada, de hacer algo común. Un servicio nuevo nace de una plantilla que trae su pipeline, su <code>Dockerfile</code>, sus manifiestos, sus métricas y sus alertas. No es obligatorio, pero es tan cómodo que casi todos lo siguen. Backstage, el portal para desarrolladores que Spotify publicó como código abierto y que hoy es un proyecto de la CNCF (<i>Cloud Native Computing Foundation</i>, la fundación que también aloja a Kubernetes y Prometheus), es un ejemplo del mercado de la puerta de entrada a esa plataforma.</p><p>Gonzalo es ese equipo de plataforma en Tienda Ejemplo, todavía de una sola persona. Su trabajo no es desplegar los cambios de Diego, que sería poner otro muro con otro nombre, sino darle a Diego un camino por el que él mismo despliega con seguridad, y operar junto con él lo que corre en producción.</p><p><b>DevSecOps</b> agrega la seguridad a la misma idea. En el muro clásico, la seguridad revisaba el sistema al final, cuando corregir costaba mucho. DevSecOps la <b>mueve a la izquierda</b> (<i>shift left</i>): los controles de seguridad entran al flujo desde el principio y corren solos en cada cambio. En el pipeline del capítulo 3, la detección de secretos y la revisión de dependencias vulnerables; en el del capítulo 6, la firma del artefacto, su lista de componentes y la verificación antes de promover. El <b>NIST SSDF</b> (<i>Secure Software Development Framework</i>, la publicación SP 800-218 del instituto de normas de Estados Unidos) es un ejemplo público de marco que ordena estas prácticas. Los ataques que frenan están en <a href="https://aaramirez.github.io/seguridad-informatica/temario.html" target="_blank" rel="noopener">«Seguridad informática»</a>.</p></div><figure class="fig fig-arquitectura" id="01-diagrama-6"><div class="lienzo"><svg viewBox="0 0 900 450" style="min-width:740px" role="img" aria-label="La plataforma interna y la seguridad en el camino. Arriba, tres equipos de producto: la API de pedidos de Diego, el panel de Olga y la app de Esteban, cada uno con su código. En el medio, una franja ancha: la plataforma interna que mantiene Gonzalo, con el camino dorado como una ruta marcada que todos usan: plantilla del servicio, pipeline, imagen, despliegue, métricas y alertas. Sobre la ruta, en naranja, los controles de seguridad que corren solos en cada cambio: secretos, dependencias vulnerables, firma, lista de componentes y verificación. Abajo, la infraestructura: el clúster y la nube. A la izquierda, una flecha de movido a la izquierda que lleva la seguridad del final al principio. A la derecha, la nota: los equipos se sirven solos; nadie abre un pedido y espera.">
+<defs><marker id="m01d6-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker><marker id="m01d6-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-warm"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m">EQUIPOS DE PRODUCTO</text>
+<rect x="60" y="36" width="200" height="56" rx="8" class="c-apl"/><text x="160" y="58" class="t t-s t-b" text-anchor="middle">API de pedidos</text><text x="160" y="76" class="t t-xs t-m" text-anchor="middle">Diego Paz</text>
+<rect x="300" y="36" width="200" height="56" rx="8" class="c-apl"/><text x="400" y="58" class="t t-s t-b" text-anchor="middle">Panel de pedidos</text><text x="400" y="76" class="t t-xs t-m" text-anchor="middle">Olga Montoya</text>
+<rect x="540" y="36" width="200" height="56" rx="8" class="c-apl"/><text x="640" y="58" class="t t-s t-b" text-anchor="middle">App de la tienda</text><text x="640" y="76" class="t t-xs t-m" text-anchor="middle">Esteban Arango</text>
+<path d="M160 92V128" class="ln" marker-end="url(#m01d6-a)"/><path d="M400 92V128" class="ln" marker-end="url(#m01d6-a)"/><path d="M640 92V128" class="ln" marker-end="url(#m01d6-a)"/>
+<text x="770" y="62" class="t t-xs t-m">se sirven solos:</text><text x="770" y="78" class="t t-xs t-m">nadie abre un</text><text x="770" y="94" class="t t-xs t-m">pedido y espera</text>
+<rect x="20" y="134" width="860" height="200" rx="10" class="c-red"/>
+<text x="40" y="158" class="t t-s t-b k-red">Plataforma interna para desarrolladores · la mantiene Gonzalo Zambrano</text>
+<path d="M60 230H840" class="s-enl" style="stroke-width:16;stroke-linecap:round;opacity:.35"/>
+<text x="450" y="200" class="t t-xs t-b k-enl" text-anchor="middle">EL CAMINO DORADO</text>
+<g class="t t-xs" text-anchor="middle">
+<rect x="50" y="214" width="110" height="32" rx="6" class="caja"/><text x="105" y="234">plantilla</text>
+<rect x="185" y="214" width="110" height="32" rx="6" class="caja"/><text x="240" y="234">pipeline</text>
+<rect x="320" y="214" width="110" height="32" rx="6" class="caja"/><text x="375" y="234">imagen</text>
+<rect x="455" y="214" width="110" height="32" rx="6" class="caja"/><text x="510" y="234">despliegue</text>
+<rect x="590" y="214" width="110" height="32" rx="6" class="caja"/><text x="645" y="234">métricas</text>
+<rect x="725" y="214" width="110" height="32" rx="6" class="caja"/><text x="780" y="234">alertas</text>
+</g>
+<g class="t t-xs" text-anchor="middle">
+<rect x="185" y="270" width="110" height="24" rx="12" style="fill:var(--warm-soft);stroke:var(--warm)"/><text x="240" y="286" class="k-warm">secretos</text>
+<rect x="185" y="298" width="110" height="24" rx="12" style="fill:var(--warm-soft);stroke:var(--warm)"/><text x="240" y="314" class="k-warm">dependencias</text>
+<rect x="320" y="270" width="110" height="24" rx="12" style="fill:var(--warm-soft);stroke:var(--warm)"/><text x="375" y="286" class="k-warm">firma</text>
+<rect x="320" y="298" width="110" height="24" rx="12" style="fill:var(--warm-soft);stroke:var(--warm)"/><text x="375" y="314" class="k-warm">componentes</text>
+<rect x="455" y="270" width="110" height="24" rx="12" style="fill:var(--warm-soft);stroke:var(--warm)"/><text x="510" y="286" class="k-warm">verificación</text>
+</g>
+<path d="M240 246V270M375 246V270M510 246V270" class="ln ln-d"/>
+<text x="610" y="290" class="t t-xs k-warm t-b">seguridad en cada cambio,</text>
+<text x="610" y="306" class="t t-xs k-warm t-b">sin que nadie la pida</text>
+<path d="M880 400H40" class="s-warm" style="stroke-width:2;fill:none" marker-end="url(#m01d6-w)"/>
+<text x="450" y="392" class="t t-xs k-warm t-b" text-anchor="middle">movido a la izquierda (shift left): de la revisión al final a cada commit</text>
+<rect x="20" y="346" width="860" height="30" rx="6" class="caja"/>
+<text x="450" y="366" class="t t-s" text-anchor="middle">infraestructura: el clúster de Kubernetes y la nube</text>
+<text x="450" y="430" class="t t-xs t-m" text-anchor="middle">Backstage es un ejemplo del mercado de portal para entrar a una plataforma así.</text>
+</svg></div><figcaption><b>La plataforma interna y la seguridad en el camino.</b> Arriba, tres equipos de producto (la API de pedidos de Diego, el panel de Olga y la app de Esteban), cada uno con su código. En el medio, una franja ancha: la plataforma interna que mantiene Gonzalo, con el camino dorado como una ruta marcada que todos usan: plantilla del servicio, pipeline, imagen, despliegue, métricas y alertas. Sobre la ruta, en naranja, los controles de seguridad que corren solos en cada cambio: secretos, dependencias vulnerables, firma, lista de componentes y verificación. Abajo, la infraestructura: el clúster y la nube. A la izquierda, una flecha de «movido a la izquierda» que lleva la seguridad del final al principio. A la derecha, la nota: los equipos se sirven solos; nadie abre un pedido y espera.</figcaption></figure></section>
+<section><h2>La API de pedidos: el servicio que recorre todo el curso</h2><div class="prose"><p>El curso sigue un solo servicio de punta a punta: la API de pedidos de Tienda Ejemplo. Es la misma que construyó Diego en «Backend y APIs», que consume el panel de Olga en <a href="https://aaramirez.github.io/frontend/temario.html" target="_blank" rel="noopener">«Frontend»</a> y la app de Esteban en <a href="https://aaramirez.github.io/aplicaciones-moviles/temario.html" target="_blank" rel="noopener">«Aplicaciones móviles»</a>. Allí se estudió por dentro: rutas, lineamientos, errores, idempotencia. Aquí importa todo lo que pasa después del commit.</p><p>El proyecto del curso, <code>pedidos-devops</code>, trae el servicio 1.4.0 con lo que necesita para operarlo y una carpeta por capítulo:</p><ul><li><b>La API</b>: la lista de pedidos con sus filtros, un pedido, la creación (el primero nuevo es el 60234) y la cancelación. El pedido 59521 de Renata Ortiz está siempre ahí.</li><li><b>Las rutas de operación</b>: <code>/version</code>; <code>/salud/vida</code> y <code>/salud/lista</code>, si está vivo y si puede atender (capítulo 5); <code>/metrics</code>, sus métricas en el formato de Prometheus (capítulo 9).</li><li><b>Logs estructurados</b>: una línea JSON por petición, con el <b>trace-id</b> de la cabecera <code>traceparent</code> (W3C Trace Context).</li><li><b>Apagado ordenado</b>: con SIGTERM (lo que manda Kubernetes) o Ctrl+C, deja de estar listo, termina lo que atiende y sale.</li><li><b>Perillas para provocar problemas</b>: <code>VERSION</code> (así se simula la 1.5.0), <code>RETRASO_MS</code> (lento), <code>FALLAR</code> (un porcentaje de respuestas 503) y <code>ARRANQUE_MS</code> (tarda en estar listo).</li></ul></div><figure class="fig fig-flujo" id="01-diagrama-7"><div class="lienzo"><svg viewBox="0 0 900 400" style="min-width:740px" role="img" aria-label="El camino de la 1.5.0 por el curso. Arriba, de izquierda a derecha: Diego hace el commit feat(pedidos): filtrar la lista por canal en una rama corta de git.tienda.ejemplo.com/plataforma/pedidos (capítulo 2); el pipeline lo prueba y analiza (3); se empaqueta en la imagen registro.tienda.ejemplo.com/plataforma/pedidos:1.5.0, firmada (4 y 6); corre en el clúster, en el espacio de nombres tienda, con 3 réplicas (5). Abajo, de derecha a izquierda: se despliega como canario junto a la 1.4.0 (6) sobre infraestructura descrita como código en la nube (7 y 8); se observa con logs, métricas y trazas (9); se opera contra su objetivo de 99,9 por ciento, con un cambio registrado y reversible (10 y 11). En el centro, Gonzalo Zambrano y Diego Paz, que lo llevan juntos. Debajo, los cuatro ambientes: desarrollo, pruebas, preproducción y producción.">
+<defs><marker id="m01d7-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<rect x="20" y="30" width="190" height="76" rx="8" class="c-red"/>
+<text x="115.0" y="52" class="t t-s t-b" text-anchor="middle">Commit en rama corta</text>
+<text x="115.0" y="72" class="t t-xs" text-anchor="middle">feat(pedidos): filtrar…</text>
+<text x="115.0" y="92" class="t t-xs t-m" text-anchor="middle">cap. 2</text>
+<path d="M212 68H234" class="ln" style="stroke-width:2" marker-end="url(#m01d7-a)"/>
+<rect x="236" y="30" width="190" height="76" rx="8" class="c-red"/>
+<text x="331.0" y="52" class="t t-s t-b" text-anchor="middle">Pipeline</text>
+<text x="331.0" y="72" class="t t-xs" text-anchor="middle">pruebas y análisis</text>
+<text x="331.0" y="92" class="t t-xs t-m" text-anchor="middle">cap. 3</text>
+<path d="M428 68H450" class="ln" style="stroke-width:2" marker-end="url(#m01d7-a)"/>
+<rect x="452" y="30" width="190" height="76" rx="8" class="c-red"/>
+<text x="547.0" y="52" class="t t-s t-b" text-anchor="middle">Imagen firmada</text>
+<text x="547.0" y="72" class="t t-xs" text-anchor="middle">pedidos:1.5.0</text>
+<text x="547.0" y="92" class="t t-xs t-m" text-anchor="middle">caps. 4 y 6</text>
+<path d="M644 68H666" class="ln" style="stroke-width:2" marker-end="url(#m01d7-a)"/>
+<rect x="668" y="30" width="190" height="76" rx="8" class="c-red"/>
+<text x="763.0" y="52" class="t t-s t-b" text-anchor="middle">Clúster</text>
+<text x="763.0" y="72" class="t t-xs" text-anchor="middle">tienda · 3 réplicas</text>
+<text x="763.0" y="92" class="t t-xs t-m" text-anchor="middle">cap. 5</text>
+<path d="M858 68Q880 68 880 120V176Q880 228 858 228" class="ln" style="stroke-width:2" marker-end="url(#m01d7-a)"/>
+<rect x="668" y="190" width="190" height="76" rx="8" class="c-enl"/>
+<text x="763.0" y="212" class="t t-s t-b" text-anchor="middle">Canario</text>
+<text x="763.0" y="232" class="t t-xs" text-anchor="middle">1.4.0 y 1.5.0 a la vez</text>
+<text x="763.0" y="252" class="t t-xs t-m" text-anchor="middle">cap. 6</text>
+<path d="M666 228H644" class="ln" style="stroke-width:2" marker-end="url(#m01d7-a)"/>
+<rect x="452" y="190" width="190" height="76" rx="8" class="c-enl"/>
+<text x="547.0" y="212" class="t t-s t-b" text-anchor="middle">Infraestructura</text>
+<text x="547.0" y="232" class="t t-xs" text-anchor="middle">como código, en la nube</text>
+<text x="547.0" y="252" class="t t-xs t-m" text-anchor="middle">caps. 7 y 8</text>
+<path d="M450 228H428" class="ln" style="stroke-width:2" marker-end="url(#m01d7-a)"/>
+<rect x="236" y="190" width="190" height="76" rx="8" class="c-enl"/>
+<text x="331.0" y="212" class="t t-s t-b" text-anchor="middle">Observar</text>
+<text x="331.0" y="232" class="t t-xs" text-anchor="middle">logs, métricas, trazas</text>
+<text x="331.0" y="252" class="t t-xs t-m" text-anchor="middle">cap. 9</text>
+<path d="M234 228H212" class="ln" style="stroke-width:2" marker-end="url(#m01d7-a)"/>
+<rect x="20" y="190" width="190" height="76" rx="8" class="c-enl"/>
+<text x="115.0" y="212" class="t t-s t-b" text-anchor="middle">Operar</text>
+<text x="115.0" y="232" class="t t-xs" text-anchor="middle">SLO 99,9 % · cambios</text>
+<text x="115.0" y="252" class="t t-xs t-m" text-anchor="middle">caps. 10 y 11</text>
+<rect x="300" y="122" width="300" height="52" rx="26" class="caja"/>
+<text x="450" y="144" class="t t-s t-b" text-anchor="middle">Gonzalo Zambrano y Diego Paz</text>
+<text x="450" y="162" class="t t-xs t-m" text-anchor="middle">lo llevan juntos, del commit a producción</text>
+<text x="20" y="300" class="t t-xs t-b t-m">LOS AMBIENTES</text>
+<rect x="20" y="312" width="196" height="34" rx="6" class="caja"/>
+<text x="118" y="334" class="t t-s t-mono" text-anchor="middle">desarrollo</text>
+<path d="M218 329H236" class="ln" marker-end="url(#m01d7-a)"/>
+<rect x="238" y="312" width="196" height="34" rx="6" class="caja"/>
+<text x="336" y="334" class="t t-s t-mono" text-anchor="middle">pruebas</text>
+<path d="M436 329H454" class="ln" marker-end="url(#m01d7-a)"/>
+<rect x="456" y="312" width="196" height="34" rx="6" class="caja"/>
+<text x="554" y="334" class="t t-s t-mono" text-anchor="middle">preproduccion</text>
+<path d="M654 329H672" class="ln" marker-end="url(#m01d7-a)"/>
+<rect x="674" y="312" width="196" height="34" rx="6" class="c-fis"/>
+<text x="772" y="334" class="t t-s t-mono" text-anchor="middle">produccion</text>
+<text x="450" y="378" class="t t-xs t-m" text-anchor="middle">repositorio git.tienda.ejemplo.com/plataforma/pedidos · imagen registro.tienda.ejemplo.com/plataforma/pedidos:1.5.0</text>
+</svg></div><figcaption><b>El camino de la 1.5.0 por el curso.</b> De izquierda a derecha, en dos filas. Arriba: Diego hace el commit <code>feat(pedidos): filtrar la lista por canal</code> en una rama corta de <code>git.tienda.ejemplo.com/plataforma/pedidos</code> (capítulo 2); el pipeline lo prueba y analiza (3); se empaqueta en la imagen <code>pedidos:1.5.0</code> del registro de la tienda, firmada (4 y 6); corre en el clúster, en el espacio de nombres <code>tienda</code>, con 3 réplicas (5). Abajo, de derecha a izquierda: se despliega como canario junto a la 1.4.0 (6) sobre infraestructura descrita como código en la nube (7 y 8); se observa con logs, métricas y trazas (9); se opera contra su objetivo de 99,9 % (10), con un cambio registrado y reversible (11). En el centro, Gonzalo Zambrano y Diego Paz, que lo llevan juntos. Debajo, los cuatro ambientes: desarrollo, pruebas, preproducción y producción.</figcaption></figure><div class="prose"><p>Los datos de operación se repiten en todo el curso. El repositorio es <code>git.tienda.ejemplo.com/plataforma/pedidos</code>, con la rama principal <code>main</code>. Los ambientes son <code>desarrollo</code>, <code>pruebas</code>, <code>preproduccion</code> y <code>produccion</code>. En producción, el servicio corre en Kubernetes con 3 réplicas que pueden crecer hasta 10. Y tiene un <b>objetivo de servicio</b> (<i>service level objective</i>, SLO): el 99,9 % de las peticiones a la API sin errores del servidor en 30 días, que deja un margen de unos 43 minutos de caída total al mes. El capítulo 10 explica de dónde salen esos 43 minutos y qué se hace cuando se gastan.</p><p>Nada de esto pide servidores ni cuentas: se corre con Node, Git y el navegador. Docker, Kubernetes, Terraform y la nube se explican con sus archivos reales y con simuladores; ninguna práctica depende de tenerlos.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Arranca el servicio de pedidos y pregúntale cómo está</h3></div><p>Vas a encender la versión 1.4.0, a consultar sus rutas de operación y a simular la 1.5.0. Desde la carpeta <code>pedidos-devops</code>, en una terminal:</p><div class="cmds"><div class="cmd-panel" data-so="win mac linux"><div class="cmd-l"><code>npm start</code><button type="button" class="copiar">Copiar</button></div></div></div><p>En otra terminal:</p><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>curl.exe -s http://127.0.0.1:8000/version</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>curl.exe -s http://127.0.0.1:8000/salud/lista</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>curl.exe -s http://127.0.0.1:8000/api/v1/pedidos/59521</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>curl.exe -s http://127.0.0.1:8000/metrics</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>curl -s http://127.0.0.1:8000/version</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>curl -s http://127.0.0.1:8000/salud/lista</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>curl -s http://127.0.0.1:8000/api/v1/pedidos/59521</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>curl -s http://127.0.0.1:8000/metrics</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps"><li><span>Mira en la primera terminal la línea JSON que deja cada petición.</span></li><li><span>Detén el servicio con Ctrl+C y arráncalo como si fuera la 1.5.0:</span></li></ol><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>$env:VERSION="1.5.0"; npm start</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>VERSION=1.5.0 npm start</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps" start="3" style="counter-reset:st 2"><li><span>Repite la primera consulta, la de <code>/version</code>.</span></li></ol><p><b>Qué observar:</b> <code>/version</code> responde <code>{"data":{"servicio":"pedidos","version":"1.4.0"}}</code> y <code>/salud/lista</code>, <code>{"data":{"estado":"listo"}}</code>. El pedido 59521 trae sus dos líneas y el total <code>"173.70"</code>. En <code>/metrics</code> aparecen <code>pedidos_info{version="1.4.0"} 1</code> y un contador <code>http_peticiones_total</code> por ruta y estado, que sube con cada consulta. Cada línea de log tiene <code>"traceId"</code> con 32 caracteres hexadecimales. Al pulsar Ctrl+C, el servicio escribe una línea con <code>"msg":"apagando"</code> antes de salir. Con la variable, <code>/version</code> dice <code>"1.5.0"</code>: el mismo código informa otra versión, y así lo usarán los capítulos del canario. En PowerShell, la variable queda puesta en esa terminal: ciérrala o corre <code>Remove-Item Env:VERSION</code> al terminar.</p></div><div class="ml"><b>En la práctica</b><p><b>El primer mes de Gonzalo en Tienda Ejemplo.</b> No compró herramientas. Dibujó en una pizarra, con Diego, la persona de calidad y quien desplegaba los sábados, el flujo de valor del último cambio, y sacó del registro las cuatro métricas de los tres meses anteriores. Con esas dos fotos empezó por la espera más larga, no por la etapa más lenta: el comité y las pruebas manuales que lo alimentaban. Un pipeline y un acuerdo para que los cambios pequeños en verde fueran estándar bastaron para llegar, en noviembre, a diez despliegues al mes. Las métricas se miran cada mes en equipo, nunca para comparar personas.</p></div></section>
+<section><h2>Lo que te llevas</h2><div class="prose"><p><b>Optimizar el flujo completo del cambio, no cada etapa por separado.</b> El muro entre desarrollo y operación nace de metas que chocan, cambiar contra no romper, y produce justo lo que teme: lotes grandes, raros y difíciles de revertir. DevOps junta las ideas de Agile y de Lean, tomó nombre en los DevOpsDays de Gante en 2009 y se ordena en tres vías: que el trabajo fluya, que la información vuelva rápido y que se aprenda de cada falla sin culpables. El mapa del flujo de valor de la 1.5.0 muestra dónde se va el tiempo: 16 horas de trabajo en 276 de espera, con cuatro traspasos; las mejoras del curso lo bajan a 20 horas, y ninguna toca el trabajo de programar. Las métricas de DORA, la frecuencia, el tiempo de entrega, la tasa de fallos y la recuperación, más el retrabajo desde 2024, dicen si un equipo mejora con el tiempo, y sus informes muestran que velocidad y estabilidad van juntas. La ingeniería de plataforma da a los equipos un camino dorado para servirse solos, y DevSecOps pone la seguridad dentro de ese camino desde el principio. En el capítulo siguiente, la 1.5.0 empieza su recorrido donde empieza todo cambio: en Git.</p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>¿Por qué el muro entre desarrollo y operación termina causando más caídas, no menos?</summary><p>Porque para defenderse, operación agrupa los cambios en lotes grandes y raros, con más piezas que pueden fallar y más difíciles de revertir.</p></details><details><summary>¿Qué es la eficiencia del flujo y cuánto da en el flujo original de la 1.5.0?</summary><p>El tiempo de trabajo dividido por el tiempo total de entrega. En el flujo original, 16 horas de trabajo sobre 276: 5,8 %.</p></details><details><summary>Si automatizas solo las pruebas manuales, ¿por qué la eficiencia del flujo baja en lugar de subir?</summary><p>Porque el trabajo baja de cuatro horas a quince minutos y las esperas del comité y del despliegue del sábado siguen igual: queda menos trabajo dentro de un tiempo total dominado por las colas.</p></details><details><summary>¿Dónde empieza el tiempo de entrega que mide DORA, y por qué no en la idea?</summary><p>En el commit, cuando el cambio entra al control de versiones. Mide la parte del camino que depende de la entrega del software: integrar, probar, aprobar y desplegar.</p></details><details><summary>¿Qué dice la tabla de 2024 de DORA sobre la tasa de fallos de los niveles alto y medio?</summary><p>Que el nivel alto tuvo 20 % y el medio 10 %: el alto desplegaba más rápido, pero con más fallos. Los niveles salen de los datos de cada año y no forman una escalera perfecta.</p></details><details><summary>¿Qué diferencia hay entre un equipo de plataforma y el de operación del muro clásico?</summary><p>El de operación despliega los cambios de otros. El de plataforma construye un camino que los equipos usan solos, sin traspaso ni espera.</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>¿Qué es el <i>jidoka</i> del Sistema de Producción Toyota y qué relación tiene con la cuerda andon?<small>Pista: busca «jidoka andon Toyota Production System».</small></li><li>¿Qué dice la ley de Little sobre el trabajo en curso, el rendimiento y el tiempo de entrega?<small>Pista: busca «Little's law lead time work in progress».</small></li><li>¿Qué es un análisis de conglomerados (<i>cluster analysis</i>) y por qué sus grupos cambian de un año a otro?</li><li>¿Qué dice la ley de Conway sobre la estructura de una organización y la del software que construye?<small>Pista: busca «Conway's law» y la «maniobra inversa de Conway».</small></li><li>¿Qué es la carga cognitiva y por qué «Team Topologies» la usa para decidir el tamaño de lo que un equipo puede llevar?<small>Pista: busca «cognitive load Team Topologies».</small></li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="https://dora.dev/guides/dora-metrics/" target="_blank" rel="noopener">DORA's software delivery performance metrics <small>las cinco métricas de entrega, cómo se definen y cómo se miden, en inglés</small></a><a class="vid" href="https://dora.dev/research/2024/dora-report/" target="_blank" rel="noopener">Accelerate State of DevOps Report 2024 <small>el informe con la tabla de niveles de 2024, en inglés</small></a><a class="vid" href="https://dora.dev/insights/dora-metrics-history/" target="_blank" rel="noopener">A history of DORA's software delivery metrics <small>cómo cambiaron las métricas de 2014 a 2024, en inglés</small></a><a class="vid" href="https://agilemanifesto.org/iso/es/manifesto.html" target="_blank" rel="noopener">Manifiesto por el Desarrollo Ágil de Software <small>los cuatro valores, en español</small></a><a class="vid" href="https://itrevolution.com/articles/the-three-ways-principles-underpinning-devops/" target="_blank" rel="noopener">The Three Ways: The Principles Underpinning DevOps <small>las tres vías contadas por Gene Kim, en inglés</small></a><a class="vid" href="https://tag-app-delivery.cncf.io/whitepapers/platforms/" target="_blank" rel="noopener">CNCF Platforms White Paper <small>qué es una plataforma interna y qué ofrece, en inglés</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function(){
+  const raiz=document.querySelector('[id="01-lab-1"]');
+  const $=s=>raiz.querySelector(s);
+  const ETAPAS=[
+    {id:'priorizar',nombre:'Priorizar el pedido',espera:40,trabajo:1,traspaso:false,mejora:{nombre:'Tablero con límite de trabajo en curso',espera:8,trabajo:1,cap:'Ingeniería de software'}},
+    {id:'programar',nombre:'Programar y probar',espera:0,trabajo:6,traspaso:false,mejora:null},
+    {id:'revision',nombre:'Revisión del pull request',espera:16,trabajo:1,traspaso:true,mejora:{nombre:'Revisión el mismo día',espera:3,trabajo:0.5,cap:'cap. 2'}},
+    {id:'pruebas',nombre:'Pruebas manuales',espera:48,trabajo:4,traspaso:true,mejora:{nombre:'Pipeline de integración continua',espera:0,trabajo:0.25,cap:'cap. 3'}},
+    {id:'aprobacion',nombre:'Comité semanal',espera:96,trabajo:1,traspaso:true,mejora:{nombre:'Cambio estándar, aprobación automática',espera:0,trabajo:0.25,cap:'cap. 11'}},
+    {id:'despliegue',nombre:'Despliegue del sábado',espera:60,trabajo:3,traspaso:true,mejora:{nombre:'Despliegue automático y canario',espera:0.5,trabajo:0.5,cap:'cap. 6'}}
+  ];
+  const activas=new Set();
+  const fmt=n=>(Math.round(n*10)/10).toLocaleString('es',{maximumFractionDigits:1});
+  const horas=h=>h>=48?fmt(h/24)+' días':(h>0&&h<1?Math.round(h*60)+' min':fmt(h)+' h');
+  const caja=$('#d01a-mej');
+  ETAPAS.filter(e=>e.mejora).forEach(e=>{
+    const l=document.createElement('label');
+    l.innerHTML='<input type="checkbox" data-id="'+e.id+'"><span>'+e.mejora.nombre+'<small>en lugar de «'+e.nombre+'» · '+e.mejora.cap+'</small></span>';
+    caja.appendChild(l);
+  });
+  function etapas(){return ETAPAS.map(e=>activas.has(e.id)?{...e,nombre:e.mejora.nombre,espera:e.mejora.espera,trabajo:e.mejora.trabajo,traspaso:false,mejorada:true}:{...e,mejorada:false});}
+  function medir(es){
+    const trabajo=es.reduce((s,e)=>s+e.trabajo,0), espera=es.reduce((s,e)=>s+e.espera,0), total=trabajo+espera;
+    const desdeCommit=es.slice(2).reduce((s,e)=>s+e.espera+e.trabajo,0);
+    return {trabajo,espera,total,desdeCommit,eficiencia:trabajo/total,traspasos:es.filter(e=>e.traspaso).length};
+  }
+  function dibujar(es,m){
+    // Escala fija: el flujo original (276 h) ocupa todo el ancho, para que se vea cuánto se acorta.
+    const X0=8,X1=432,ESC=(X1-X0)/276; let x=X0; let s='';
+    es.forEach((e,i)=>{
+      const y=12+i*44;
+      s+='<text x="'+X0+'" y="'+(y+9)+'" style="fill:var(--ink);font-size:13px;font-weight:600">'+(i+1)+'. '+e.nombre+(e.traspaso?' (traspaso)':'')+'</text>';
+      const we=e.espera*ESC, wt=Math.max(e.trabajo*ESC,2);
+      if(e.espera>0) s+='<rect x="'+x+'" y="'+(y+14)+'" width="'+Math.max(we,1)+'" height="10" rx="2" style="fill:var(--line)"/>';
+      s+='<rect x="'+(x+we)+'" y="'+(y+14)+'" width="'+wt+'" height="10" rx="2" style="fill:'+(e.mejorada?'var(--good)':'var(--accent)')+'"/>';
+      const etiqueta=(e.espera?'espera '+horas(e.espera)+' · ':'')+'trabajo '+horas(e.trabajo);
+      const ancho=etiqueta.length*6.6, lx=Math.max(X0,Math.min(x,X1-ancho));
+      s+='<text x="'+lx+'" y="'+(y+38)+'" style="fill:var(--muted);font-size:12px">'+etiqueta+'</text>';
+      x+=we+e.trabajo*ESC;
+    });
+    s+='<line x1="'+x+'" y1="270" x2="'+x+'" y2="280" style="stroke:var(--warm);stroke-width:3"/>';
+    s+='<text x="'+Math.min(x+3,X1)+'" y="292" text-anchor="'+(x>300?'end':'start')+'" style="fill:var(--warm);font-size:13px;font-weight:700">en producción: '+horas(m.total)+'</text>';
+    $('#d01a-svg').innerHTML=s;
+  }
+  function pintar(){
+    const es=etapas(), m=medir(es);
+    dibujar(es,m);
+    $('#d01a-total').textContent=horas(m.total);
+    $('#d01a-commit').textContent=horas(m.desdeCommit);
+    $('#d01a-efi').textContent=fmt(m.eficiencia*100)+' %';
+    $('#d01a-tras').textContent=m.traspasos;
+    let t;
+    if(!activas.size) t='<b>Como era:</b> 276 h de entrega y solo 16 h de trabajo. El 94 % del tiempo el cambio espera en una cola. Activa una mejora.';
+    else if(activas.size===1&&activas.has('pruebas')) t='<b>Solo el pipeline:</b> la entrega baja a '+horas(m.total)+', pero la eficiencia <span class="warn">baja</span> a '+fmt(m.eficiencia*100)+' %: se ahorró trabajo y las colas del comité y del sábado siguen ahí. Automatizar una etapa sin tocar las esperas acelera poco.';
+    else if(activas.size===5) t='<b>Las cinco mejoras:</b> <span class="ok">'+horas(m.total)+' de entrega, '+horas(m.desdeCommit)+' desde el commit y ningún traspaso.</span> Desde el commit, eso es menos de un día: el nivel élite de DORA. Las 6 h de programar siguen intactas: son el valor.';
+    else {
+      const mayor=es.filter(e=>!e.mejorada).sort((a,b)=>b.espera-a.espera)[0];
+      t='<b>'+activas.size+' de 5 mejoras:</b> '+horas(m.total)+' de entrega, eficiencia de '+fmt(m.eficiencia*100)+' %. '+(mayor&&mayor.espera>0?'La espera más larga que queda es «'+mayor.nombre+'», con '+horas(mayor.espera)+': ahí está el siguiente paso.':'Ya no quedan esperas grandes.');
+    }
+    $('#d01a-out').innerHTML=t;
+  }
+  caja.addEventListener('change',e=>{const c=e.target.closest('input'); if(!c) return; c.checked?activas.add(c.dataset.id):activas.delete(c.dataset.id); pintar();});
+  function marcar(todas){activas.clear(); raiz.querySelectorAll('#d01a-mej input').forEach(c=>{c.checked=todas; if(todas) activas.add(c.dataset.id);}); pintar();}
+  $('#d01a-todo').addEventListener('click',()=>marcar(true));
+  $('#d01a-nada').addEventListener('click',()=>marcar(false));
+  pintar();
+})();
+</script>
+<script>
+(function(){
+  const raiz=document.querySelector('[id="01-lab-2"]');
+  const $=s=>raiz.querySelector(s);
+  const NIV=['élite','alto','medio','bajo'];
+  const TABLA={
+    'élite':['a pedido (varias por día)','menos de un día','5 %','menos de una hora'],
+    'alto':['entre una por día y una por semana','entre un día y una semana','20 %','menos de un día'],
+    'medio':['entre una por semana y una por mes','entre una semana y un mes','10 %','menos de un día'],
+    'bajo':['entre una por mes y una cada seis meses','entre uno y seis meses','40 %','entre una semana y un mes']
+  };
+  const TASA={'élite':0.05,'alto':0.20,'medio':0.10,'bajo':0.40};
+  // Pasos de los deslizadores: incluyen los valores de los dos registros del servicio de pedidos.
+  const FREC=[0.2,0.5,2/3,1,2,4,10,20,30,60,90];           // despliegues en 30 días
+  const ENT=[2,5,12,20,29.5,48,96,168,240,480,636,1080,2160,4320]; // horas
+  const REC=[0.25,0.5,1.875,4,12,23,60,168,336,720];         // horas
+  const PRE={ahora:{f:6,e:4,t:20,r:2},antes:{f:2,e:10,t:50,r:6}};
+  const num=(n,d=1)=>n.toLocaleString('es',{maximumFractionDigits:d});
+  const hs=h=>h<1?Math.round(h*60)+' min':h>=48?num(h/24)+' días':num(h)+' h';
+  function frecTexto(n){const d=n/30, c=num(n); if(d>=1) return c+' ('+num(d)+' por día)'; if(d>=1/7) return c+' ('+num(d*7)+' por semana)'; return c;}
+  const nFrec=d=>d>=1?'élite':d>=1/7?'alto':d>=1/30?'medio':'bajo';
+  const nEnt=h=>h<24?'élite':h<=168?'alto':h<=720?'medio':'bajo';
+  function nTasa(t){let el='élite'; NIV.forEach(n=>{const d=Math.round(Math.abs(t-TASA[n])*1e6), de=Math.round(Math.abs(t-TASA[el])*1e6); if(d<de||(d===de&&TASA[n]>TASA[el])) el=n;}); return el;}
+  const nRec=h=>h<1?['élite']:h<24?['alto','medio']:['bajo'];
+  function pintar(){
+    const f=FREC[+$('#d01b-f').value], e=ENT[+$('#d01b-e').value], t=+$('#d01b-t').value/100, r=REC[+$('#d01b-r').value];
+    $('#d01b-fo').textContent=frecTexto(f); $('#d01b-eo').textContent=hs(e); $('#d01b-to').textContent=num(t*100,0)+' %'; $('#d01b-ro').textContent=hs(r);
+    const nv=[[nFrec(f/30)],[nEnt(e)],[nTasa(t)],nRec(r)];
+    $('#d01b-filas').innerHTML=NIV.map(n=>'<tr><td><b>'+n+'</b></td>'+TABLA[n].map((v,i)=>'<td class="'+(nv[i].includes(n)?'si':'')+'">'+v+'</td>').join('')+'</tr>').join('');
+    const nombres=['frecuencia','tiempo de entrega','tasa de fallos','recuperación'];
+    const peor=nv.map(x=>x[x.length-1]).reduce((a,b)=>NIV.indexOf(b)>NIV.indexOf(a)?b:a,'élite');
+    const debil=nombres.filter((_,i)=>nv[i][nv[i].length-1]===peor);
+    let m='<b>Frecuencia:</b> '+nv[0][0]+' · <b>entrega:</b> '+nv[1][0]+' · <b>fallos:</b> '+nv[2][0]+' · <b>recuperación:</b> '+nv[3].join(' o ')+'. ';
+    if(peor==='élite') m+='<span class="ok">Las cuatro en élite.</span> ';
+    else { const lista=debil.length>1?debil.slice(0,-1).join(', ')+' y '+debil[debil.length-1]:debil[0]; m+=(debil.length>1?'Las más débiles son ':'La más débil es ')+lista+' ('+peor+'): por ahí conviene empezar a mejorar. '; }
+    if(nv[2][0]==='medio'&&nv[0][0]==='alto') m+='Fíjate: con un 10 % de fallos, la tasa cae en el nivel medio, que en 2024 tuvo menos fallos que el alto. ';
+    if(Math.round(t*100)===30) m+='Con 30 % la tasa queda a igual distancia del 20 % y del 40 %: la calculadora elige el peor. ';
+    if(nv[0][0]==='élite'&&t>=0.3) m+='<span class="warn">Desplegar mucho con tantos fallos no es lo que DORA encuentra en los mejores equipos: velocidad y estabilidad suelen ir juntas.</span>';
+    $('#d01b-out').innerHTML=m;
+  }
+  function cargar(p){const v=PRE[p]; $('#d01b-f').value=v.f; $('#d01b-e').value=v.e; $('#d01b-t').value=v.t; $('#d01b-r').value=v.r; raiz.querySelectorAll('#d01b-pre button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.p===p)); pintar();}
+  ['#d01b-f','#d01b-e','#d01b-t','#d01b-r'].forEach(s=>$(s).addEventListener('input',()=>{raiz.querySelectorAll('#d01b-pre button').forEach(b=>b.setAttribute('aria-pressed','false')); pintar();}));
+  $('#d01b-pre').addEventListener('click',e=>{const b=e.target.closest('button'); if(b) cargar(b.dataset.p);});
+  cargar('ahora');
+})();
+</script>
+</body>
+</html>

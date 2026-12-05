@@ -1,0 +1,485 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SRE · DevOps · DevOps</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="El camino de un cambio desde el commit hasta producción: Git, integración continua, contenedores, Kubernetes, despliegue continuo, infraestructura como código, nube, observabilidad y SRE, con artefactos firmados y verificados en el pipeline.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="sre">
+<header class="topbar"><a class="brand" href="index.html">Dev<b>Ops</b></a><span class="eyebrow">Curso visual e interactivo · Desarrollo de software</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 10 DE 12</span><h1>SRE: objetivos de servicio e incidentes</h1><p class="lede">Con logs, métricas y trazas, Gonzalo Zambrano ve todo lo que le pasa al servicio de pedidos. Falta decidir qué es «estar bien»: ¿cuánta falla es aceptable, cuándo se despierta a alguien y cuándo se deja de desplegar? Este capítulo cuenta cómo Google empezó en 2003 a operar con ingeniería de software y recorre lo que salió de ahí: indicadores, objetivos y acuerdos de servicio (SLI, SLO y SLA), el presupuesto de error de 43 minutos al mes y las alertas por tasa de consumo de varias ventanas, el trabajo repetitivo que se automatiza, las guardias con sus manuales, la gestión de un incidente real de Tienda Ejemplo en pleno Black Friday, el postmortem sin culpables que lo siguió y los experimentos de caos que buscan la próxima falla antes que los clientes.</p></header>
+<section><h2>SRE: operar con ingeniería de software (Google, 2003)</h2><div class="prose"><p>El <a href="09-observabilidad.html">capítulo 9</a> dejó a Gonzalo Zambrano con un panel lleno de curvas y unas alertas por síntomas. Pero una pregunta quedó abierta: ¿cuántos errores son demasiados? Diego Paz quiere desplegar la 1.6.0 esta semana; Gonzalo recuerda el último fin de semana con errores. Si cada discusión se resuelve por quién grita más fuerte, vuelve el muro entre desarrollo y operación del <a href="01-que-es-devops.html">capítulo 1</a>.</p><p>Google se encontró con esa misma pelea a principios de los años 2000. En 2003, Benjamin Treynor Sloss entró a Google y le encargaron un «equipo de producción» de siete ingenieros. En lugar de llenarlo de administradores de sistemas, lo armó con ingenieros de software y les pidió que resolvieran la operación como un problema de software. Ese equipo es el origen de la <b>ingeniería de confiabilidad de sitios</b> (<i>Site Reliability Engineering</i>, SRE). En el libro «Site Reliability Engineering» (O'Reilly, 2016), Treynor lo resume en una frase: SRE es lo que pasa cuando le pides a un ingeniero de software que diseñe un equipo de operaciones. En 2018 salió un segundo libro, «The Site Reliability Workbook», con la práctica paso a paso; los dos se leen gratis en sre.google.</p></div><div class="analogia"><b>Imagínalo así</b><p>Un equipo de SRE se parece al mantenimiento de una aerolínea. No se trata de que los aviones nunca fallen, sino de decidir cuánta falla se tolera, medirla con instrumentos, tener una lista de verificación para cada emergencia y, después de cada incidente, investigar qué permitió el error sin buscar a quién castigar.</p></div><div class="prose"><p>Tres ideas de SRE recorren este capítulo:</p><ul><li><b>La confiabilidad se mide y se negocia</b> con un número: el objetivo de servicio. Del número sale un margen para fallar, el presupuesto de error, que reemplaza la pelea entre «cambiar» y «no tocar».</li><li><b>El trabajo manual tiene tope.</b> Google pone un límite del 50 % al trabajo de operación de sus SRE; el resto del tiempo va a proyectos de ingeniería que reducen ese trabajo.</li><li><b>Los incidentes se gestionan con método</b> y se aprende de ellos sin culpar a nadie.</li></ul><p>¿Y la relación con DevOps? Se suele decir que SRE es una forma concreta de hacer DevOps: DevOps dice qué cultura se busca (flujo, retroalimentación, aprendizaje) y SRE trae prácticas con números para llegar ahí. En Tienda Ejemplo no hay un equipo de SRE separado: Gonzalo, como ingeniero de plataforma, aplica las prácticas junto con Diego, que es dueño del servicio y también entra en las guardias.</p></div></section>
+<section><h2>SLI, SLO y SLA</h2><div class="prose"><p>Las tres siglas se parecen y se confunden. Conviene aprenderlas en orden, de la medida a la promesa.</p><p>Un <b>indicador de nivel de servicio</b> (<i>service level indicator</i>, SLI) es una medida de lo bien que funciona el servicio desde el punto de vista de quien lo usa, casi siempre como una proporción de eventos buenos sobre eventos válidos. Para pedidos, Gonzalo eligió dos:</p><ul><li><b>Disponibilidad:</b> de las peticiones a <code>/api/v1/…</code>, qué fracción no terminó en un error 5xx. Un 404 cuenta como buena: el servicio respondió bien a una pregunta por un pedido que no existe.</li><li><b>Latencia:</b> de esas mismas peticiones, qué fracción respondió por debajo de 300 ms.</li></ul><p>Un <b>objetivo de nivel de servicio</b> (<i>service level objective</i>, SLO) es el valor que debe alcanzar un SLI en una ventana de tiempo. Los SLO de pedidos, que el curso usa desde el capítulo 1:</p><div class="tbl"><table><thead><tr><th>SLI</th><th>SLO</th><th>Ventana</th></tr></thead><tbody><tr><td>Peticiones a <code>/api/v1/…</code> sin 5xx</td><td>99,9 %</td><td>30 días móviles</td></tr><tr><td>Peticiones a <code>/api/v1/…</code> por debajo de 300 ms</td><td>99 %</td><td>30 días móviles</td></tr></tbody></table></div><p>Un <b>acuerdo de nivel de servicio</b> (<i>service level agreement</i>, SLA) es una promesa a un cliente con consecuencias si no se cumple, casi siempre dinero: créditos o descuentos. Tienda Ejemplo no le firma un SLA a Renata Ortiz, pero sí recibe uno: Pasarela Ejemplo le promete en su contrato una disponibilidad mensual y le devuelve una parte de la comisión si no la cumple. La regla práctica es que el SLO interno sea más exigente que cualquier SLA que dependa de él, para enterarse con tiempo antes de tener que pagar.</p></div><figure class="fig fig-esquema" id="10-diagrama-1"><div class="lienzo"><svg viewBox="0 0 900 380" style="min-width:720px" role="img" aria-label="SLI, SLO y SLA, de la medida a la promesa. Tres capas de abajo arriba. Abajo, el SLI: una proporción medida, peticiones buenas sobre peticiones válidas, con el cálculo de pedidos sacado de los logs: un 503 es malo, un 404 es bueno. En el medio, el SLO: la línea que el SLI no debe cruzar, 99,9 por ciento en 30 días, que fija el equipo. Arriba, el SLA: un contrato con consecuencias, como el de Pasarela Ejemplo con Tienda Ejemplo, con créditos si no se cumple. A la derecha, la regla: el SLA más laxo que el SLO, y el SLO más laxo que lo que hoy se logra, para tener margen.">
+<defs>
+<marker id="m10d1-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker>
+</defs>
+
+<rect x="20" y="20" width="580" height="92" rx="10" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<text x="40" y="46" class="t t-b" style="fill:var(--warm)">SLA · acuerdo de nivel de servicio</text>
+<text x="40" y="68" class="t t-s">Una promesa a un cliente, con consecuencias si no se cumple.</text>
+<text x="40" y="90" class="t t-s t-m">Pasarela Ejemplo → Tienda Ejemplo: disponibilidad mensual, créditos si falla.</text>
+
+<rect x="20" y="128" width="580" height="104" rx="10" class="c-apl"/>
+<text x="40" y="154" class="t t-b k-apl">SLO · objetivo de nivel de servicio</text>
+<text x="40" y="176" class="t t-s">El valor que el SLI debe alcanzar en una ventana. Lo fija el equipo.</text>
+<text x="40" y="200" class="t t-s t-mono">99,9 % sin 5xx · 30 días móviles</text>
+<text x="40" y="220" class="t t-s t-mono">99 % bajo 300 ms · 30 días móviles</text>
+
+<rect x="20" y="248" width="580" height="114" rx="10" class="c-tra"/>
+<text x="40" y="274" class="t t-b k-tra">SLI · indicador de nivel de servicio</text>
+<text x="40" y="296" class="t t-s">Una medida: eventos buenos / eventos válidos (desde los logs de pedidos).</text>
+<rect x="40" y="310" width="250" height="40" rx="6" class="caja"/>
+<text x="52" y="335" class="t t-s t-mono">503 → mala   ·   404 → buena</text>
+<rect x="306" y="310" width="276" height="40" rx="6" class="caja"/>
+<text x="318" y="335" class="t t-s t-mono">(total − 5xx) / total en /api/v1</text>
+<path d="M310 248V236M310 128V116" class="ln" marker-end="url(#m10d1-a)"/>
+
+<rect x="630" y="20" width="250" height="342" rx="10" class="d-sis"/>
+<text x="755" y="48" class="t t-b" text-anchor="middle">Siempre con margen</text>
+<text x="650" y="90" class="t t-s">lo que hoy se logra</text>
+<text x="650" y="108" class="t t-s t-mono t-b">99,97 %</text>
+<text x="755" y="140" class="t t-b" text-anchor="middle">≥</text>
+<text x="650" y="172" class="t t-s">el SLO interno</text>
+<text x="650" y="190" class="t t-s t-mono t-b">99,9 %</text>
+<text x="755" y="222" class="t t-b" text-anchor="middle">≥</text>
+<text x="650" y="254" class="t t-s">lo que se promete a otros</text>
+<text x="650" y="272" class="t t-s t-mono t-b">SLA</text>
+<text x="650" y="312" class="t t-xs t-m">El SLO avisa antes de que</text>
+<text x="650" y="328" class="t t-xs t-m">haya que pagar el SLA.</text>
+<text x="650" y="348" class="t t-xs t-m">(99,97 % es un ejemplo)</text>
+</svg></div><figcaption><b>SLI, SLO y SLA, de la medida a la promesa.</b> Tres capas, de abajo arriba. Abajo, el SLI: una proporción medida, «peticiones buenas / peticiones válidas», con el cálculo de pedidos sacado de los logs (un 503 es malo; un 404 es bueno). En el medio, el SLO: la línea que el SLI no debe cruzar, 99,9 % en 30 días, que fija el equipo. Arriba, el SLA: un contrato con consecuencias, como el de Pasarela Ejemplo con Tienda Ejemplo, con créditos si no se cumple. A la derecha, una regla: SLA más laxo que SLO, y SLO más laxo que lo que hoy se logra, para tener margen.</figcaption></figure><div class="prose"><p><b>Por qué no el 100 %.</b> El libro de SRE lo dice sin rodeos: el 100 % es el objetivo equivocado para casi todo. Primero, porque es imposible: el teléfono de Renata, su red móvil y su proveedor de internet fallan más que pedidos, y ella no distingue un 99,99 % de un 100 %. Segundo, porque cada nueve extra cuesta mucho más que el anterior: más réplicas, más zonas, más pruebas, despliegues más lentos. Y tercero, porque un servicio que nunca puede fallar es un servicio que nunca puede cambiar.</p><p><b>Medir donde se siente.</b> Un SLI se puede medir en el servidor (los logs de pedidos), en el balanceador de carga o en el cliente (la app de Esteban). Cuanto más cerca del usuario, más fiel y más difícil de medir. Gonzalo empieza por los logs del servicio porque ya los tiene y porque traen la duración exacta de cada petición, sin la estimación del histograma que se vio en el capítulo 9. <code>cap10_sre/slo.mjs</code> hace la cuenta:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">export function medirSli(lineas, slo = SLO) {</span>
+<span class="ln">  const validas = lineas.filter((l) =&gt; l.ruta?.startsWith(slo.prefijo));</span>
+<span class="ln">  const errores = validas.filter((l) =&gt; l.estado &gt;= 500).length;</span>
+<span class="ln">  const lentas = validas.filter((l) =&gt; l.duracionMs &gt;= slo.latencia.umbralMs).length;</span>
+<span class="ln">  const total = validas.length;</span>
+<span class="ln">  return { total, errores, lentas, disponibilidad: total ? (total - errores) / total : 1, latencia: total ? (total - lentas) / total : 1 };</span>
+<span class="ln">}</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div></div></section>
+<section><h2>El presupuesto de error: cuánta falla se permite</h2><div class="prose"><p>Si el objetivo es 99,9 %, el 0,1 % restante no es un fracaso: es un margen que el equipo puede gastar. Ese margen es el <b>presupuesto de error</b> (<i>error budget</i>). En tiempo, el 0,1 % de 30 días son 43,2 minutos de caída total. En peticiones, si pedidos atiende unas 1.500 por minuto (una cifra simulada para el ejemplo), son 64,8 millones al mes y se pueden permitir 64.800 malas.</p></div><div class="analogia"><b>Imagínalo así</b><p>El presupuesto de error funciona como el saldo de datos del celular. Mientras queda saldo, se usa sin culpa: para ver videos o, aquí, para desplegar seguido y probar cosas nuevas. Si se acaba antes de fin de mes, toca bajar el ritmo hasta que se renueve.</p></div><div class="prose"><p>El presupuesto cambia la conversación entre Diego y Gonzalo. Ya no discuten si la 1.6.0 «es riesgosa»: miran cuánto presupuesto queda. Si sobra, se despliega al ritmo de siempre, incluso con algún riesgo. Si se acabó, se frena. Lo que decide es una <b>política de presupuesto de error</b> (<i>error budget policy</i>), escrita y aceptada antes de que haga falta. La de pedidos sigue la política de ejemplo de «The Site Reliability Workbook» en dos reglas y agrega un escalón propio:</p><ol class="steps"><li><span><b>Presupuesto agotado</b> en los últimos 30 días: se congelan los cambios, salvo las correcciones de fiabilidad y de seguridad, hasta volver dentro del SLO.</span></li><li><span><b>Un solo incidente que gaste más del 20 %</b> del presupuesto: postmortem obligatorio, con al menos una acción de prioridad máxima (P0).</span></li><li><span><b>Menos de una cuarta parte del presupuesto</b> (decisión de Tienda Ejemplo): despliegues solo con canario, en horario laboral y con alguien mirando.</span></li></ol></div><figure class="fig fig-comparacion" id="10-diagrama-2"><div class="lienzo"><svg viewBox="0 0 900 330" style="min-width:720px" role="img" aria-label="El presupuesto de error de pedidos en noviembre. Una barra que representa los 30 días: 99,9 por ciento en verde, lo que debe salir bien, y una franja de 0,1 por ciento ampliada debajo, el presupuesto, de 64.800 peticiones malas o 43,2 minutos de caída total. La franja se llena de izquierda a derecha: 20 por ciento de errores de fondo del mes, 12.960; 21,8 por ciento del incidente INC-118, 14.100, en naranja; y 58,2 por ciento libre. Marcas de la política: 75 por ciento gastado, precaución; 100 por ciento, congelado. Nota: el incidente gastó más del 20 por ciento y obliga a escribir el postmortem.">
+<text x="30" y="30" class="t t-b">30 días de pedidos: 64.800.000 peticiones (simulado: 1.500 por minuto)</text>
+<rect x="30" y="44" width="820" height="34" rx="4" style="fill:var(--good-soft);stroke:var(--good)"/>
+<text x="420" y="66" class="t t-s t-b" text-anchor="middle" style="fill:var(--good)">99,9 % deben salir bien</text>
+<rect x="842" y="44" width="8" height="34" style="fill:var(--warm)"/>
+<text x="848" y="96" class="t t-xs" text-anchor="end">0,1 %</text>
+<path d="M842 78L30 130M850 78L850 130" class="ln ln-d"/>
+<text x="30" y="124" class="t t-s t-b" style="paint-order:stroke;stroke:var(--card);stroke-width:6px;stroke-linejoin:round">El presupuesto de error, ampliado: 64.800 peticiones malas = 43,2 min de caída total</text>
+
+<rect x="30" y="134" width="164" height="50" style="fill:var(--accent-soft);stroke:var(--accent)"/>
+<rect x="194" y="134" width="179" height="50" style="fill:var(--warm);opacity:.85"/>
+<rect x="373" y="134" width="477" height="50" class="caja"/>
+<text x="112" y="156" class="t t-s t-b" text-anchor="middle">fondo del mes</text>
+<text x="112" y="174" class="t t-xs" text-anchor="middle">12.960 · 20 %</text>
+<text x="283" y="156" class="t t-s t-b" text-anchor="middle" style="fill:var(--card)">INC-118</text>
+<text x="283" y="174" class="t t-xs" text-anchor="middle" style="fill:var(--card)">14.100 · 21,8 %</text>
+<text x="611" y="164" class="t t-s t-b" text-anchor="middle" style="fill:var(--good)">libre: 58,2 % (37.740)</text>
+
+<line x1="645" y1="126" x2="645" y2="200" style="stroke:var(--ink);stroke-dasharray:3 3"/>
+<text x="645" y="216" class="t t-xs t-b" text-anchor="middle">75 % gastado</text>
+<text x="645" y="232" class="t t-xs" text-anchor="middle">precaución</text>
+<line x1="850" y1="126" x2="850" y2="200" style="stroke:var(--warm);stroke-width:2"/>
+<text x="850" y="216" class="t t-xs t-b" text-anchor="end" style="fill:var(--warm)">100 %</text>
+<text x="850" y="232" class="t t-xs" text-anchor="end" style="fill:var(--warm)">congelado</text>
+<text x="30" y="216" class="t t-xs t-m">0 %</text>
+<rect x="30" y="252" width="820" height="62" rx="8" class="d-sis"/>
+<text x="46" y="276" class="t t-s"><tspan class="t-b">Política: normal</tspan> (queda 58,2 %): la 1.5.1 se despliega al ritmo de siempre.</text>
+<text x="46" y="298" class="t t-s"><tspan class="t-b" style="fill:var(--warm)">Postmortem obligatorio:</tspan> un solo incidente gastó más del 20 % del presupuesto.</text>
+</svg></div><figcaption><b>El presupuesto de error de pedidos en noviembre.</b> Una barra horizontal que representa los 30 días: 99,9 % en verde (lo que debe salir bien) y una franja de 0,1 % ampliada debajo, el presupuesto, de 64.800 peticiones malas o 43,2 minutos de caída total. La franja se llena de izquierda a derecha: 20 % de errores de fondo del mes (12.960), 21,8 % del incidente INC-118 (14.100, en naranja) y 58,2 % libre. Encima de la franja, las marcas de la política: 75 % gastado, «precaución»; 100 %, «congelado». Al costado, una nota: el incidente gastó más del 20 % y obliga a escribir el postmortem.</figcaption></figure><div class="prose"><p><b>La tasa de consumo.</b> Saber cuánto se gastó sirve para decidir despliegues. Para alertar hace falta saber a qué <b>velocidad</b> se gasta. La <b>tasa de consumo</b> (<i>burn rate</i>) compara la fracción de errores actual con la que el SLO permite: con 99,9 %, una tasa de 1 es un 0,1 % de errores, que gasta el presupuesto justo en 30 días. Una tasa de 14,4 lo gasta en 50 horas; una de 1.000 (todas las peticiones fallan), en 43 minutos.</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">export const tasaDeConsumo = (fraccionMala, objetivo = SLO.disponibilidad) =&gt; fraccionMala / (1 - objetivo);</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>El capítulo 5 de «The Site Reliability Workbook», «Alerting on SLOs», compara seis formas de alertar sobre un SLO y recomienda la última: <b>alertas de varias ventanas y varias tasas</b> (<i>multiwindow, multi-burn-rate alerts</i>). Su tabla 5-6 propone, para un SLO de 99,9 %:</p><div class="tbl"><table><thead><tr><th>Gasto del presupuesto</th><th>Ventana larga</th><th>Ventana corta</th><th>Tasa</th><th>Aviso</th></tr></thead><tbody><tr><td>2 %</td><td>1 hora</td><td>5 minutos</td><td>14,4</td><td>llamar a la guardia</td></tr><tr><td>5 %</td><td>6 horas</td><td>30 minutos</td><td>6</td><td>llamar a la guardia</td></tr><tr><td>10 %</td><td>3 días</td><td>6 horas</td><td>1</td><td>ticket</td></tr></tbody></table></div><p>Las cifras salen de una cuenta: gasto = tasa × ventana / periodo. Gastar el 2 % del presupuesto de 30 días en 1 hora es una tasa de 0,02 × 720 horas = 14,4. La <b>ventana larga</b> evita alertar por un pico de un minuto. La <b>ventana corta</b>, de 1/12 de la larga, hace que la alerta se apague pronto cuando el problema termina. Las dos tienen que pasar la tasa a la vez. La carpeta trae las reglas de Prometheus en <code>cap10_sre/prometheus/slo-pedidos.yml</code>:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">- alert: PedidosPresupuestoConsumoRapido</span>
+<span class="ln">  expr: |</span>
+<span class="ln">    (pedidos:errores_slo:fraccion1h &gt; (14.4 * 0.001) and pedidos:errores_slo:fraccion5m &gt; (14.4 * 0.001))</span>
+<span class="ln">    or</span>
+<span class="ln">    (pedidos:errores_slo:fraccion6h &gt; (6 * 0.001) and pedidos:errores_slo:fraccion30m &gt; (6 * 0.001))</span>
+<span class="ln">  labels:</span>
+<span class="ln">    severidad: urgente</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Esto resuelve el problema del final del capítulo 9: la falla del 3 % durante media hora y la del 9 % durante 20 minutos se miden con la misma vara, lo que le hacen al presupuesto, y cada una salta en la ventana que le corresponde.</p></div><figure class="fig fig-esquema" id="10-diagrama-3"><div class="lienzo"><svg viewBox="0 0 900 400" style="min-width:740px" role="img" aria-label="Las alertas por tasa de consumo durante el INC-118. Una gráfica de 19:30 a 21:00 con la tasa de consumo en escala logarítmica. La curva de la ventana de 5 minutos salta a 200 veces a las 19:41 y cae a las 20:31. La de 1 hora sube despacio, cruza la línea de 14,4 a las 19:44, la primera alerta que llama a la guardia, y llega a 157. La de 6 horas cruza la línea de 6 a las 19:50, la segunda. Debajo, tres franjas que muestran cuándo suena cada alerta: consumo rápido de 19:44 a 20:31, consumo medio de 19:50 a 20:56 y el ticket de consumo lento desde las 19:57. La ventana corta apaga la alerta pocos minutos después de que el problema termina.">
+<rect x="155.6" y="30" width="402.1" height="220" style="fill:var(--warm-soft)"/>
+<text x="356" y="24" class="t t-xs" text-anchor="middle" style="fill:var(--warm)">INC-118: 20 % de 503, de 19:40 a 20:27</text>
+<path d="M70 250H840M70 30V250" class="ln"/>
+<g class="t t-xs t-m" text-anchor="end">
+<text x="64" y="253">0,1×</text><text x="64" y="190">1×</text><text x="64" y="63">100×</text>
+</g>
+<path d="M70 186.7H840M70 60.2H840" class="ln ln-d" style="stroke:var(--line)"/>
+<line x1="70" y1="113.4" x2="840" y2="113.4" style="stroke:var(--warm);stroke-width:1.5;stroke-dasharray:6 4"/>
+<text x="66" y="117" class="t t-xs t-b" text-anchor="end" style="fill:var(--warm)">14,4×</text>
+<line x1="70" y1="137.5" x2="840" y2="137.5" style="stroke:var(--warm);stroke-width:1.2;stroke-dasharray:2 4"/>
+<text x="66" y="141" class="t t-xs t-b" text-anchor="end" style="fill:var(--warm)">6×</text>
+<path d="M70.0 242.1L78.6 223.0L87.1 211.9L95.7 211.9L104.2 211.9L112.8 223.0L121.3 242.1L129.9 250.0L138.4 250.0L147.0 250.0L155.6 85.4L164.1 66.3L172.7 55.2L181.2 47.3L189.8 41.1L198.3 41.1L206.9 41.1L215.4 41.1L224.0 41.1L232.6 41.1L241.1 41.1L249.7 41.1L258.2 41.1L266.8 41.1L275.3 41.1L283.9 41.1L292.4 41.1L301.0 41.1L309.6 41.1L318.1 41.1L326.7 41.1L335.2 41.1L343.8 41.1L352.3 41.1L360.9 41.1L369.4 41.1L378.0 41.1L386.6 41.1L395.1 41.1L403.7 41.1L412.2 41.1L420.8 41.1L429.3 41.1L437.9 41.1L446.4 41.1L455.0 41.1L463.6 41.1L472.1 41.1L480.7 41.1L489.2 41.1L497.8 41.1L506.3 41.1L514.9 41.1L523.4 41.1L532.0 41.1L540.6 41.1L549.1 41.1L557.7 47.3L566.2 55.2L574.8 66.3L583.3 85.3L591.9 223.0L600.4 211.9L609.0 211.9L617.6 211.9L626.1 223.0L634.7 242.1L643.2 250.0L651.8 250.0L660.3 250.0L668.9 242.1L677.4 223.0L686.0 211.9L694.6 211.9L703.1 211.9L711.7 223.0L720.2 242.1L728.8 250.0L737.3 250.0L745.9 250.0L754.4 242.1L763.0 223.0L771.6 211.9L780.1 211.9L788.7 211.9L797.2 223.0L805.8 242.1L814.3 250.0L822.9 250.0L831.4 250.0L840.0 242.1" class="ln s-tra" style="stroke-width:1.6"/>
+<path d="M70.0 231.0L78.6 231.0L87.1 231.0L95.7 231.0L104.2 231.0L112.8 231.0L121.3 231.0L129.9 231.0L138.4 231.0L147.0 231.0L155.6 152.1L164.1 133.9L172.7 123.0L181.2 115.2L189.8 109.1L198.3 104.2L206.9 100.0L215.4 96.3L224.0 93.1L232.6 90.2L241.1 87.6L249.7 85.3L258.2 83.1L266.8 81.1L275.3 79.2L283.9 77.4L292.4 75.7L301.0 74.2L309.6 72.7L318.1 71.3L326.7 69.9L335.2 68.7L343.8 67.5L352.3 66.3L360.9 65.2L369.4 64.1L378.0 63.1L386.6 62.1L395.1 61.1L403.7 60.2L412.2 59.3L420.8 58.4L429.3 57.6L437.9 56.7L446.4 55.9L455.0 55.2L463.6 54.4L472.1 53.7L480.7 53.0L489.2 52.3L497.8 51.6L506.3 50.9L514.9 50.3L523.4 49.7L532.0 49.0L540.6 48.4L549.1 47.8L557.7 47.8L566.2 47.8L574.8 47.8L583.3 47.8L591.9 47.8L600.4 47.8L609.0 47.8L617.6 47.8L626.1 47.8L634.7 47.8L643.2 47.8L651.8 47.8L660.3 47.8L668.9 48.4L677.4 49.0L686.0 49.7L694.6 50.3L703.1 50.9L711.7 51.6L720.2 52.3L728.8 53.0L737.3 53.7L745.9 54.4L754.4 55.2L763.0 55.9L771.6 56.7L780.1 57.5L788.7 58.4L797.2 59.3L805.8 60.2L814.3 61.1L822.9 62.1L831.4 63.1L840.0 64.1" class="ln s-red" style="stroke-width:2.6"/>
+<path d="M70.0 231.0L78.6 231.0L87.1 231.0L95.7 231.0L104.2 231.0L112.8 231.0L121.3 231.0L129.9 231.0L138.4 231.0L147.0 231.0L155.6 194.5L164.1 179.4L172.7 169.7L181.2 162.5L189.8 156.8L198.3 152.1L206.9 148.1L215.4 144.6L224.0 141.5L232.6 138.7L241.1 136.1L249.7 133.8L258.2 131.7L266.8 129.7L275.3 127.9L283.9 126.1L292.4 124.5L301.0 122.9L309.6 121.5L318.1 120.1L326.7 118.8L335.2 117.5L343.8 116.3L352.3 115.2L360.9 114.1L369.4 113.0L378.0 112.0L386.6 111.0L395.1 110.0L403.7 109.1L412.2 108.2L420.8 107.4L429.3 106.5L437.9 105.7L446.4 104.9L455.0 104.2L463.6 103.4L472.1 102.7L480.7 102.0L489.2 101.3L497.8 100.6L506.3 100.0L514.9 99.3L523.4 98.7L532.0 98.1L540.6 97.5L549.1 96.9L557.7 96.9L566.2 96.9L574.8 96.9L583.3 96.9L591.9 96.9L600.4 96.9L609.0 96.9L617.6 96.9L626.1 96.9L634.7 96.9L643.2 96.9L651.8 96.9L660.3 96.9L668.9 96.9L677.4 96.9L686.0 96.9L694.6 96.9L703.1 96.9L711.7 96.9L720.2 96.9L728.8 96.9L737.3 96.9L745.9 96.9L754.4 96.9L763.0 96.9L771.6 96.9L780.1 96.9L788.7 96.9L797.2 96.9L805.8 96.9L814.3 96.9L822.9 96.9L831.4 96.9L840.0 96.9" class="ln s-apl" style="stroke-width:2.6"/>
+<text x="600" y="36" class="t t-xs k-tra">5 min</text>
+<text x="845" y="62" class="t t-xs k-red">1 h</text>
+<text x="845" y="100" class="t t-xs k-apl">6 h</text>
+<circle cx="189.8" cy="113.4" r="5" style="fill:var(--warm)"/>
+<circle cx="241.1" cy="137.5" r="5" style="fill:var(--warm)"/>
+<g class="t t-xs t-m" text-anchor="middle">
+<text x="70" y="266">19:30</text><text x="155.6" y="266">19:40</text><text x="326.7" y="266">20:00</text><text x="557.7" y="266">20:27</text><text x="840" y="266" text-anchor="end">21:00</text>
+</g>
+
+<text x="20" y="298" class="t t-xs">rápido</text>
+<rect x="189.8" y="286" width="402.1" height="16" rx="3" style="fill:var(--warm)"/>
+<text x="194" y="298" class="t t-xs t-b" style="fill:var(--card)">14,4× en 1 h y 5 min · llama · 19:44 a 20:31</text>
+<text x="20" y="324" class="t t-xs">medio</text>
+<rect x="241.1" y="312" width="564.7" height="16" rx="3" style="fill:var(--warm);opacity:.7"/>
+<text x="246" y="324" class="t t-xs t-b" style="fill:var(--card)">6× en 6 h y 30 min · llama · 19:50 a 20:56</text>
+<text x="20" y="350" class="t t-xs">lento</text>
+<rect x="301.0" y="338" width="539" height="16" rx="3" class="c-apl"/>
+<text x="306" y="350" class="t t-xs t-b">1× en 3 días y 6 h · ticket · desde 19:57 (sigue al día siguiente)</text>
+<text x="450" y="384" class="t t-s" text-anchor="middle">La ventana corta de 5 min cae a las 20:31 y apaga la alerta aunque la de 1 h siga en 157×.</text>
+</svg></div><figcaption><b>Las alertas por tasa de consumo durante el INC-118.</b> Una gráfica de 19:30 a 21:00 con la tasa de consumo en escala logarítmica. La curva de la ventana de 5 minutos salta desde las 19:40, llega a 200× y cae a las 20:31. La de 1 hora sube despacio, cruza la línea de 14,4× a las 19:44 (la primera alerta: llama a la guardia) y llega a 157×. La de 6 horas cruza 6× a las 19:50 (la segunda). Debajo, tres franjas que muestran cuándo suena cada alerta: consumo rápido de 19:44 a 20:31, consumo medio de 19:50 a 20:56 y el ticket de consumo lento desde las 19:57. Una nota: la ventana corta apaga la alerta pocos minutos después de que el problema termina.</figcaption></figure><div class="lab" id="10-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Un presupuesto de error que se consume: provoca fallas, mira cuánto queda y decide si se congela el despliegue</h3></div><p class="hint">Agrega fallas al mes de pedidos (el fondo de errores, el INC-118, un despliegue malo, una caída total, una pasarela lenta) y mira cómo se llena la barra del presupuesto, cuántos minutos de caída equivalen, qué dice la política y si Diego puede desplegar la 1.6.0. Con el deslizador, elige una tasa de consumo y mira en cuánto tiempo se acabaría lo que queda. El tráfico es simulado (1.500 peticiones por minuto), con las mismas cifras de <code>cap10_sre/incidente.mjs</code>.</p><style>
+[id="10-lab-1"] .s10a-barra{display:flex;height:34px;border:1.5px solid var(--line);border-radius:8px;overflow:hidden;background:var(--card);margin-top:10px}
+[id="10-lab-1"] .s10a-barra i{display:block;height:100%;min-width:0;transition:width .25s ease}
+@media (prefers-reduced-motion: reduce){[id="10-lab-1"] .s10a-barra i{transition:none}}
+[id="10-lab-1"] .s10a-marcas{position:relative;height:18px;font:600 .68rem var(--f-display);color:var(--muted)}
+[id="10-lab-1"] .s10a-marcas span{position:absolute;top:2px;transform:translateX(-100%);white-space:nowrap}
+[id="10-lab-1"] .s10a-ley{display:flex;flex-wrap:wrap;gap:4px 12px;font:500 .78rem var(--f-body);margin-top:4px}
+[id="10-lab-1"] .s10a-ley span{display:inline-flex;align-items:center;gap:5px}
+[id="10-lab-1"] .s10a-ley i{width:11px;height:11px;border-radius:3px;display:inline-block}
+[id="10-lab-1"] .s10a-num{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:8px;margin-top:10px}
+[id="10-lab-1"] .s10a-num div{border:1.5px solid var(--line);border-radius:8px;padding:6px 10px;background:var(--card)}
+[id="10-lab-1"] .s10a-num b{display:block;font:700 1.25rem var(--f-display)}
+[id="10-lab-1"] .s10a-num span{font:500 .75rem var(--f-body);color:var(--muted)}
+[id="10-lab-1"] .s10a-pol{margin-top:10px;border-radius:8px;padding:8px 12px;font:500 .88rem/1.5 var(--f-body);border:1.5px solid var(--line)}
+[id="10-lab-1"] .s10a-pol.normal{border-color:var(--good);background:var(--good-soft)}
+[id="10-lab-1"] .s10a-pol.precaucion,[id="10-lab-1"] .s10a-pol.congelado{border-color:var(--warm);background:var(--warm-soft)}
+[id="10-lab-1"] .readout.texto{display:block;line-height:1.55;font-family:var(--f-body)}
+</style>
+<div class="btns" id="s10a-eventos">
+<button type="button" data-e="inc">INC-118 (47 min al 20 %)</button>
+<button type="button" data-e="desp">Despliegue malo (10 min al 5 %)</button>
+<button type="button" data-e="caida">Caída total (15 min)</button>
+<button type="button" data-e="pasarela">Pasarela lenta (2 h al 1 %)</button>
+</div>
+<div class="btns"><button type="button" id="s10a-fondo" aria-pressed="true">Errores de fondo del mes (0,02 %)</button><button type="button" id="s10a-quitar">Quitar la última falla</button><button type="button" id="s10a-reset">Empezar de nuevo</button></div>
+<div class="s10a-barra" id="s10a-barra" role="img" aria-label="Presupuesto de error gastado"></div>
+<div class="s10a-marcas"><span style="left:75%">75 %: precaución</span><span style="left:100%">100 %: congelado</span></div>
+<div class="s10a-ley" id="s10a-ley"></div>
+<div class="s10a-num">
+<div><b id="s10a-gastado">0 %</b><span>presupuesto gastado</span></div>
+<div><b id="s10a-malas">0</b><span>peticiones malas de 64.800</span></div>
+<div><b id="s10a-min">0 min</b><span>de caída total equivalente (de 43,2)</span></div>
+<div><b id="s10a-disp">100 %</b><span>disponibilidad en 30 días</span></div>
+</div>
+<div class="s10a-pol" id="s10a-pol" aria-live="polite"></div>
+<div class="ctls"><label class="ctl">Tasa de consumo de un problema nuevo <input type="range" id="s10a-tasa" min="0" max="10" step="1" value="4"><output id="s10a-tasa-o"></output></label></div>
+<div class="readout texto" id="s10a-out" aria-live="polite"></div></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>El presupuesto y las alertas del INC-118</h3></div><p>Vas a correr la simulación minuto a minuto del incidente del Black Friday y las pruebas que comprueban las cifras del libro. Desde la carpeta <code>pedidos-devops</code>:</p><div class="cmds"><div class="cmd-panel" data-so="win mac linux"><div class="cmd-l"><code>node cap10_sre/incidente.mjs</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node --test "cap10_sre/*.test.mjs"</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps"><li><span>En la tabla de la primera línea, sigue la columna «1 h» desde las 19:40 y fíjate en qué fila pasa de 14,4×.</span></li><li><span>Compara la columna «5 min» de las 20:27 y de las 20:35.</span></li></ol><p><b>Qué observar:</b> el incidente tiene una tasa de consumo de 200× (20 % de errores contra el 0,1 % permitido). La alerta de consumo rápido suena de 19:44 a 20:31, la de consumo medio de 19:50 a 20:56 y el ticket desde las 19:57. Después de las 20:27 la ventana de 1 hora sigue alta (157×) pero la de 5 minutos cae a 0,3× a las 20:35: por eso la alerta se apaga. Las peticiones malas son 14.100 de 70.500, el 21,8 % del presupuesto de 64.800 (9,4 minutos equivalentes de caída total). La política dice «normal», porque queda el 58,2 %, pero exige postmortem. Las pruebas terminan con <code>tests 9</code>, <code>pass 9</code>: una de ellas comprueba que 14,4 × 1 hora / 30 días es el 2 % y que la ventana corta es 1/12 de la larga, en las tres reglas.</p></div></section>
+<section><h2>Trabajo repetitivo (<i>toil</i>) y automatización</h2><div class="prose"><p>El libro de SRE llama <b>trabajo repetitivo</b> (<i>toil</i>) a una clase precisa de trabajo de operación, y la define por seis rasgos: es manual, repetitivo, automatizable, táctico (responde a una interrupción en lugar de seguir un plan), no deja valor duradero (el servicio queda igual que antes) y crece en proporción al servicio: el doble de tráfico o de réplicas, el doble de trabajo.</p><p>No todo trabajo de operación es <i>toil</i>. Atender un incidente nuevo, diseñar las alertas o escribir un postmortem no son repetitivos ni automatizables del todo. Reiniciar a mano la réplica que se cuelga cada martes, sí. El problema del <i>toil</i> no es que sea aburrido: es que crece con el servicio y no deja tiempo para lo que lo reduciría. Por eso Google se pone una meta: que el trabajo de operación, <i>toil</i> incluido, no pase del 50 % del tiempo de cada SRE, y que el resto vaya a proyectos de ingeniería.</p></div><div class="analogia"><b>Imagínalo así</b><p>El <i>toil</i> es como achicar agua de un bote con una lata. Es urgente y hay que hacerlo, pero si todo el día se va en eso, nadie tapa el agujero. La regla del 50 % garantiza que alguien tenga tiempo para tapar el agujero.</p></div><div class="prose"><p>Gonzalo hizo una lista de lo que le comía la semana antes del curso, y lo que hizo con cada cosa:</p><div class="tbl"><table><thead><tr><th>Tarea</th><th>¿Toil?</th><th>Qué se hizo</th><th>Capítulo</th></tr></thead><tbody><tr><td>Responder «¿qué versión está en producción?»</td><td>sí</td><td>la ruta <code>/version</code> y la métrica <code>pedidos_info</code></td><td>1 y 9</td></tr><tr><td>Desplegar los sábados con una lista de pasos</td><td>sí</td><td>el pipeline y la promoción de la misma imagen</td><td>3 y 6</td></tr><tr><td>Reiniciar la réplica que dejaba de responder</td><td>sí</td><td>la prueba de vida de Kubernetes la reinicia sola</td><td>5</td></tr><tr><td>Crear a mano los recursos de cada ambiente</td><td>sí</td><td>infraestructura como código</td><td>7</td></tr><tr><td>Revisar cada mañana si hubo errores</td><td>sí</td><td>alertas por presupuesto de error</td><td>este</td></tr><tr><td>Atender un incidente nuevo</td><td>no</td><td>gestión de incidentes y postmortem</td><td>este</td></tr></tbody></table></div><p>Automatizar también tiene costo: el guion que nadie mantiene se vuelve deuda, y una automatización que falla en silencio es peor que el trabajo manual. La regla de Gonzalo: se automatiza lo que se repite seguido, con pruebas, y la automatización se observa como cualquier otro servicio.</p></div></section>
+<section><h2>Guardias y manuales de respuesta (<i>runbooks</i>)</h2><div class="prose"><p>Alguien tiene que contestar cuando la alerta llama a las tres de la mañana. Esa persona está <b>de guardia</b> (<i>on-call</i>): durante su turno lleva el teléfono, reconoce las alertas en pocos minutos y actúa o escala. La guardia es una <b>rotación</b> (<i>rotation</i>): se turna entre varias personas, con una guardia <b>primaria</b> que recibe la alerta y una <b>secundaria</b> que la toma si la primera no responde. En Tienda Ejemplo rotan Gonzalo, Diego y otros dos desarrolladores, una semana cada uno: quien escribe el código también lo cuida de noche, que es la idea de DevOps de «lo construyes, lo operas».</p><p>El libro de SRE da algunos números para que una guardia sea sostenible. Del tiempo de cada SRE que no va a ingeniería, no más del 25 % puede ser de guardia. Y como atender un incidente, con su análisis y su seguimiento, toma en promedio unas 6 horas, el máximo razonable es de 2 incidentes por turno de 12 horas. Para servicios que atienden a usuarios, el libro menciona 5 minutos como tiempo típico de respuesta. Si una guardia recibe más alertas que eso, el problema no es la persona: son las alertas o el servicio.</p></div><figure class="fig fig-flujo" id="10-diagrama-4"><div class="lienzo"><svg viewBox="0 0 900 430" style="min-width:740px" role="img" aria-label="Del síntoma al manual, en una guardia. Cinco participantes con sus líneas de vida: el servicio de pedidos, Prometheus, Alertmanager, el servicio de guardias y la persona de guardia. 1: Prometheus raspa /metrics cada pocos segundos. 2: la regla de consumo rápido se cumple en las dos ventanas. 3: Prometheus manda la alerta a Alertmanager. 4: Alertmanager agrupa las alertas del mismo problema y las pasa al servicio de guardias. 5: el servicio de guardias llama a la primaria y, si nadie reconoce en 5 minutos, a la secundaria. 6: la guardia reconoce y abre el enlace del manual que trae la alerta, manual-pedidos.md#presupuesto. A la derecha, el manual con sus primeros pasos: preguntar qué cambió, mitigar antes de investigar, escalar si no baja en 15 minutos.">
+<defs>
+<marker id="m10d4-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker>
+<marker id="m10d4-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker>
+</defs>
+<rect x="14" y="14" width="110" height="44" rx="8" class="c-apl"/><text x="69" y="34" class="t t-b k-apl" text-anchor="middle">pedidos</text><text x="69" y="50" class="t t-xs k-apl" text-anchor="middle">/metrics</text>
+<rect x="144" y="14" width="110" height="44" rx="8" class="c-red"/><text x="199" y="41" class="t t-b k-red" text-anchor="middle">Prometheus</text>
+<rect x="274" y="14" width="120" height="44" rx="8" class="c-red"/><text x="334" y="41" class="t t-b k-red" text-anchor="middle">Alertmanager</text>
+<rect x="414" y="14" width="120" height="44" rx="8" class="caja"/><text x="474" y="34" class="t t-b" text-anchor="middle">servicio de</text><text x="474" y="50" class="t t-b" text-anchor="middle">guardias</text>
+<rect x="542" y="14" width="134" height="44" rx="8" class="caja"/><text x="609" y="34" class="t t-b" text-anchor="middle">guardia</text><text x="609" y="50" class="t t-xs t-m" text-anchor="middle">primaria · secundaria</text>
+<path d="M69 58V400M199 58V400M334 58V400M474 58V400M609 58V400" class="vida"/>
+<text x="134" y="88" class="t t-xs t-mono" text-anchor="middle">① GET /metrics (cada 5 s)</text>
+<path d="M199 96H73" class="ln" marker-end="url(#m10d4-a)"/>
+<rect x="150" y="116" width="98" height="46" rx="6" style="fill:var(--warm-soft);stroke:var(--warm)"/>
+<text x="199" y="134" class="t t-xs t-b" text-anchor="middle" style="fill:var(--warm)">② 1 h y 5 min</text>
+<text x="199" y="150" class="t t-xs t-b" text-anchor="middle" style="fill:var(--warm)">pasan 14,4×</text>
+<text x="266" y="184" class="t t-xs" text-anchor="middle">③ alerta</text>
+<path d="M199 192H330" class="ln" style="stroke:var(--warm)" marker-end="url(#m10d4-w)"/>
+<text x="404" y="218" class="t t-xs" text-anchor="middle">④ agrupada</text>
+<path d="M334 226H470" class="ln" style="stroke:var(--warm)" marker-end="url(#m10d4-w)"/>
+<text x="541" y="252" class="t t-xs" text-anchor="middle">⑤ llama a la primaria</text>
+<path d="M474 260H605" class="ln" style="stroke:var(--warm)" marker-end="url(#m10d4-w)"/>
+<text x="541" y="290" class="t t-xs t-m" text-anchor="middle">sin respuesta en 5 min:</text>
+<text x="541" y="304" class="t t-xs t-m" text-anchor="middle">llama a la secundaria</text>
+<path d="M474 312H605" class="ln ln-d" marker-end="url(#m10d4-a)"/>
+<rect x="560" y="336" width="98" height="46" rx="6" style="fill:var(--good-soft);stroke:var(--good)"/>
+<text x="609" y="354" class="t t-xs t-b" text-anchor="middle" style="fill:var(--good)">⑥ reconoce</text>
+<text x="609" y="370" class="t t-xs t-b" text-anchor="middle" style="fill:var(--good)">y abre el manual</text>
+<path d="M658 359H700" class="ln" marker-end="url(#m10d4-a)"/>
+<rect x="704" y="150" width="182" height="260" rx="10" class="d-sis"/>
+<text x="795" y="174" class="t t-s t-b" text-anchor="middle">manual-pedidos.md</text>
+<text x="795" y="192" class="t t-xs t-mono" text-anchor="middle">#presupuesto</text>
+<text x="716" y="224" class="t t-xs">1. Reconocer la alerta</text>
+<text x="716" y="250" class="t t-xs">2. ¿Qué cambió? Despliegue,</text>
+<text x="716" y="266" class="t t-xs">   configuración, escalado</text>
+<text x="716" y="292" class="t t-xs">3. Mitigar antes de investigar:</text>
+<text x="716" y="308" class="t t-xs">   revertir, quitar réplicas</text>
+<text x="716" y="334" class="t t-xs">4. Errores por pod y versión</text>
+<text x="716" y="360" class="t t-xs">5. ¿No baja en 15 min?</text>
+<text x="716" y="376" class="t t-xs">   Declarar incidente</text>
+</svg></div><figcaption><b>Del síntoma al manual, en una guardia.</b> Cinco participantes con sus líneas de vida: el servicio de pedidos, Prometheus, Alertmanager, el servicio de guardias y la persona de guardia. ① Prometheus raspa <code>/metrics</code> cada pocos segundos. ② La regla de consumo rápido se cumple en las dos ventanas. ③ Prometheus manda la alerta a Alertmanager. ④ Alertmanager agrupa las alertas del mismo problema y las pasa al servicio de guardias. ⑤ El servicio de guardias llama a la primaria y, si nadie reconoce en 5 minutos, a la secundaria. ⑥ La guardia reconoce y abre el enlace del manual que trae la alerta: <code>manual-pedidos.md#presupuesto</code>. A la derecha, el manual con sus primeros pasos: preguntar qué cambió, mitigar antes de investigar, escalar si no baja en 15 minutos.</figcaption></figure><div class="prose"><p>Cada alerta que busca a alguien enlaza un <b>manual de respuesta</b> (<i>runbook</i>, también <i>playbook</i>): un documento corto que dice qué mirar primero y qué hacer, para que la persona de guardia no tenga que inventarlo medio dormida. La carpeta del capítulo trae <code>manual-pedidos.md</code>, con una sección por alerta de los capítulos 9 y 10. Empieza con tres reglas que valen para cualquier alerta:</p><ol class="steps"><li><span>Reconocer la alerta, para que nadie más la persiga.</span></li><li><span>Preguntar primero <b>qué cambió</b>: el último despliegue, la configuración, el escalado.</span></li><li><span><b>Mitigar antes de investigar.</b> Revertir, quitar réplicas malas o apagar una <i>feature flag</i> vale más que entender todo mientras los clientes fallan. La causa se busca después, con calma.</span></li></ol><p>Un buen manual se prueba: alguien que no lo escribió lo sigue en un simulacro. Y se corrige después de cada incidente en que no alcanzó. Los pasos que se repiten idénticos en cada uso son candidatos a automatizarse: el manual de hoy es la automatización de mañana.</p></div></section>
+<section><h2>Gestión de incidentes: roles, comunicación y severidad</h2><div class="prose"><p>Un <b>incidente</b> (<i>incident</i>) es un evento que afecta o puede afectar a los usuarios y que necesita una respuesta coordinada. El libro de SRE propone declararlo si se cumple cualquiera de estas tres condiciones: hace falta un segundo equipo, el problema se nota desde afuera o sigue sin resolverse después de una hora de análisis concentrado. Y recomienda declararlo temprano: es mejor cerrar rápido un incidente que resultó simple que montar la respuesta horas tarde.</p><p>La <b>severidad</b> (<i>severity</i>) dice cuánto importa y cuánta gente hay que llamar. No hay una escala universal; la de Tienda Ejemplo tiene tres niveles:</p><div class="tbl"><table><thead><tr><th>Severidad</th><th>Qué pasa</th><th>Ejemplo</th></tr></thead><tbody><tr><td>SEV-1</td><td>Nadie puede comprar, o hay datos expuestos</td><td>pedidos caído por completo</td></tr><tr><td>SEV-2</td><td>Una parte de los clientes no puede comprar, con alternativa</td><td>1 de cada 5 pedidos falla; reintentar funciona</td></tr><tr><td>SEV-3</td><td>Algo se degrada sin impedir comprar</td><td>el panel de atención carga lento</td></tr></tbody></table></div><p>El capítulo 14 del libro de SRE, «Managing Incidents», basa su método en el <b>sistema de comando de incidentes</b> (<i>Incident Command System</i>), el que usan los bomberos para coordinar una emergencia grande. Separa cuatro roles, para que nadie haga todo:</p><ul><li><b>Coordinación del incidente</b> (<i>incident command</i>): lleva el estado general, asigna los roles y quita obstáculos. No toca el sistema.</li><li><b>Operaciones</b> (<i>operational work</i>): los únicos que cambian el sistema durante el incidente.</li><li><b>Comunicación</b>: la cara visible del incidente. Actualiza cada cierto tiempo a los equipos afectados y mantiene el documento del incidente.</li><li><b>Planificación</b>: lo de más largo plazo: tickets, relevos de turno y el registro de los cambios hechos, para poder revertirlos.</li></ul></div><figure class="fig fig-esquema" id="10-diagrama-5"><div class="lienzo"><svg viewBox="0 0 900 430" style="min-width:740px" role="img" aria-label="Los roles de un incidente y el ciclo completo. Arriba, la línea del INC-118: detectar, 19:40 empieza la falla y 19:44 suena la alerta; reconocer y declarar, 19:47 SEV-2; comunicar, 19:52 primera actualización; diagnosticar, 20:03 dos pods sin conexiones; mitigar, 20:22 escalado limitado a 7; resolver, 20:27 vuelve la normalidad; cerrar, 20:57; aprender, postmortem y acciones. Abajo, los cuatro roles alrededor del documento del incidente: coordinación, Gonzalo, que no toca el sistema; operaciones, Diego, el único que cambia algo; comunicación, actualizaciones cada 15 minutos a atención y a los equipos del panel y de la app; planificación, tickets y relevos. En un equipo chico una persona puede llevar dos roles, pero nunca coordinación y operaciones a la vez.">
+<defs>
+<marker id="m10d5-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker>
+</defs>
+<text x="20" y="28" class="t t-b">INC-118 · viernes 27-11-2026 (hora de Quito)</text>
+<path d="M30 84H870" class="ln" style="stroke-width:2" marker-end="url(#m10d5-a)"/>
+<g text-anchor="middle">
+<circle cx="60" cy="84" r="7" style="fill:var(--warm)"/><text x="60" y="64" class="t t-xs t-b">19:40</text><text x="60" y="108" class="t t-xs">falla</text>
+<circle cx="150" cy="84" r="7" style="fill:var(--warm)"/><text x="150" y="64" class="t t-xs t-b">19:44</text><text x="150" y="108" class="t t-xs">alerta</text>
+<circle cx="240" cy="84" r="7" class="k-apl"/><text x="240" y="64" class="t t-xs t-b">19:47</text><text x="240" y="108" class="t t-xs">declara SEV-2</text>
+<circle cx="335" cy="84" r="7" class="k-apl"/><text x="335" y="64" class="t t-xs t-b">19:52</text><text x="335" y="108" class="t t-xs">1.ª actualización</text>
+<circle cx="440" cy="84" r="7" class="k-apl"/><text x="440" y="64" class="t t-xs t-b">20:03</text><text x="440" y="108" class="t t-xs">causa: 2 pods</text>
+<circle cx="560" cy="84" r="7" class="k-apl"/><text x="560" y="64" class="t t-xs t-b">20:22</text><text x="560" y="108" class="t t-xs">máximo a 7</text>
+<circle cx="655" cy="84" r="7" style="fill:var(--good)"/><text x="655" y="64" class="t t-xs t-b">20:27</text><text x="655" y="108" class="t t-xs">normalidad</text>
+<circle cx="745" cy="84" r="7" style="fill:var(--good)"/><text x="745" y="64" class="t t-xs t-b">20:57</text><text x="745" y="108" class="t t-xs">cierre</text>
+<circle cx="840" cy="84" r="7" style="fill:var(--good)"/><text x="840" y="64" class="t t-xs t-b">después</text><text x="840" y="108" class="t t-xs">postmortem</text>
+</g>
+<g class="t t-xs t-m" text-anchor="middle">
+<text x="105" y="128">detectar</text><text x="290" y="128">declarar y comunicar</text><text x="500" y="128">diagnosticar y mitigar</text><text x="700" y="128">resolver y cerrar</text><text x="840" y="128">aprender</text>
+</g>
+
+<rect x="350" y="232" width="200" height="70" rx="10" class="d-sis"/>
+<text x="450" y="262" class="t t-s t-b" text-anchor="middle">documento del</text>
+<text x="450" y="282" class="t t-s t-b" text-anchor="middle">incidente</text>
+<rect x="30" y="158" width="290" height="84" rx="10" class="c-apl"/>
+<text x="46" y="182" class="t t-s t-b k-apl">Coordinación</text>
+<text x="46" y="202" class="t t-xs">Gonzalo. Lleva el estado, asigna roles,</text>
+<text x="46" y="218" class="t t-xs">quita obstáculos. No toca el sistema.</text>
+<rect x="580" y="158" width="290" height="84" rx="10" style="fill:var(--warm-soft);stroke:var(--warm)"/>
+<text x="596" y="182" class="t t-s t-b" style="fill:var(--warm)">Operaciones</text>
+<text x="596" y="202" class="t t-xs">Diego. El único que cambia el sistema:</text>
+<text x="596" y="218" class="t t-xs">limita el escalado, elimina 2 pods.</text>
+<rect x="30" y="292" width="290" height="84" rx="10" class="c-tra"/>
+<text x="46" y="316" class="t t-s t-b k-tra">Comunicación</text>
+<text x="46" y="336" class="t t-xs">Cada 15 min a atención, panel y app:</text>
+<text x="46" y="352" class="t t-xs">qué pasa, a quién, qué se hace, cuándo más.</text>
+<rect x="580" y="292" width="290" height="84" rx="10" class="c-enl"/>
+<text x="596" y="316" class="t t-s t-b k-enl">Planificación</text>
+<text x="596" y="336" class="t t-xs">Tickets, relevos de turno y registro</text>
+<text x="596" y="352" class="t t-xs">de cada cambio para poder revertirlo.</text>
+<path d="M320 210L350 245M580 210L550 245M320 334L350 290M580 334L550 290" class="ln"/>
+<text x="450" y="410" class="t t-s" text-anchor="middle">En un equipo chico, una persona puede llevar dos roles; nunca coordinación y operaciones a la vez.</text>
+</svg></div><figcaption><b>Los roles de un incidente y el ciclo completo.</b> Arriba, una línea con las etapas del INC-118: detectar (19:40, la falla empieza; 19:44, la alerta), reconocer y declarar (19:47, SEV-2), comunicar (19:52, primera actualización), diagnosticar (20:03, dos pods sin conexiones), mitigar (20:22, escalado limitado a 7), resolver (20:27, vuelve la normalidad), cerrar (20:57) y aprender (postmortem y acciones). Abajo, los cuatro roles alrededor del documento del incidente: coordinación (Gonzalo, que no toca el sistema), operaciones (Diego, el único que cambia algo), comunicación (actualizaciones cada 15 minutos a atención y a los equipos del panel y de la app) y planificación (tickets y relevos). Una nota: en un equipo chico, una persona puede llevar dos roles, pero nunca coordinación y operaciones a la vez.</figcaption></figure><div class="prose"><p>En un equipo chico, una persona puede llevar dos roles. Lo que no conviene es que quien coordina también opere: con las manos en el teclado, nadie mira el cuadro completo ni avisa a los demás.</p><p><b>La comunicación</b> es la parte que más se descuida. Mientras Diego busca la causa, atención recibe llamadas de clientes y Olga Montoya ve errores en el panel. Una actualización corta, cada 15 o 30 minutos aunque no haya novedades, responde cuatro preguntas: qué está pasando, a quién afecta, qué se está haciendo y cuándo llega la próxima actualización. «Uno de cada cinco pedidos falla desde las 19:40; reintentar funciona; estamos limitando las réplicas; próxima actualización a las 20:10.»</p><p><b>El incidente INC-118.</b> El viernes 27 de noviembre de 2026, noche de Black Friday, el escalado automático subió pedidos de 7 a 10 réplicas a las 19:38. Cada réplica abre 20 conexiones a la base de datos, que acepta 150: las réplicas 9 y 10 se quedaron sin conexiones. Su prueba de disponibilidad, <code>/salud/lista</code>, no revisaba la base, así que siguieron recibiendo tráfico y respondiendo <code>503</code> a todo. Desde las 19:40, el 20 % de las peticiones falló. La alerta de consumo rápido llamó a Gonzalo a las 19:44. A las 19:47 declaró un SEV-2 y tomó la coordinación; Diego quedó en operaciones. A las 20:03, los logs agrupados por pod mostraron que todos los errores venían de dos réplicas. A las 20:22, Diego bajó el máximo del escalado a 7 y eliminó las réplicas 9 y 10. A las 20:27 los errores volvieron al nivel de siempre: 47 minutos de incidente.</p></div><div class="lab" id="10-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Simulacro de incidente: toma el rol de coordinador y decide los pasos mientras sube el impacto</h3></div><p class="hint">Son las 19:44 del Black Friday y la alerta de consumo rápido te llama: el 20 % de los pedidos falla. En cada paso elige qué hacer (reconocer, declarar, comunicar, buscar la causa, mitigar y cerrar). Cada decisión cuesta minutos, y cada minuto suma peticiones malas al contador y gasta presupuesto. Al final, compara tu incidente con el INC-118 real. Las opciones y sus tiempos están simulados con las cifras de <code>cap10_sre/incidente.mjs</code>.</p><style>
+[id="10-lab-2"] .s10b-tablero{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:8px}
+[id="10-lab-2"] .s10b-tablero>div{border:1.5px solid var(--line);border-radius:8px;padding:6px 10px;background:var(--card)}
+[id="10-lab-2"] .s10b-tablero>div>b{display:block;font:700 1.25rem var(--f-display)}
+[id="10-lab-2"] .s10b-tablero>div>span{font:500 .75rem var(--f-body);color:var(--muted)}
+[id="10-lab-2"] .s10b-medidor{height:10px;border-radius:5px;background:var(--line);overflow:hidden;margin-top:4px}
+[id="10-lab-2"] .s10b-medidor i{display:block;height:100%;background:var(--warm);transition:width .25s ease}
+@media (prefers-reduced-motion: reduce){[id="10-lab-2"] .s10b-medidor i{transition:none}}
+[id="10-lab-2"] .s10b-paso{margin-top:12px;border:1.5px solid var(--accent);border-radius:8px;padding:10px 12px;background:var(--card)}
+[id="10-lab-2"] .s10b-paso h4{margin:0 0 6px;font:700 .95rem var(--f-display)}
+[id="10-lab-2"] .s10b-paso p{margin:0 0 8px;font:500 .88rem/1.5 var(--f-body)}
+[id="10-lab-2"] .s10b-ops{display:grid;gap:6px}
+[id="10-lab-2"] .s10b-ops button{text-align:left;white-space:normal;line-height:1.35}
+[id="10-lab-2"] .s10b-bit{margin-top:10px;font:500 .82rem/1.5 var(--f-body);max-height:220px;overflow:auto;border-left:3px solid var(--line);padding-left:10px}
+[id="10-lab-2"] .s10b-bit div{margin-bottom:4px}
+[id="10-lab-2"] .s10b-bit b{font-family:var(--f-mono);font-size:.78rem}
+[id="10-lab-2"] .readout.texto{display:block;line-height:1.55;font-family:var(--f-body)}
+</style>
+<div class="s10b-tablero">
+<div><b id="s10b-hora">19:44</b><span>hora (Quito)</span></div>
+<div><b id="s10b-err">20 %</b><span>peticiones que fallan ahora</span></div>
+<div><b id="s10b-malas">0</b><span>peticiones malas desde 19:40</span></div>
+<div><b id="s10b-pres">0 %</b><span>del presupuesto de 30 días</span><div class="s10b-medidor"><i id="s10b-med" style="width:0%"></i></div></div>
+</div>
+<div class="s10b-paso" id="s10b-paso" aria-live="polite"></div>
+<div class="s10b-bit" id="s10b-bit" aria-label="Bitácora del incidente"></div>
+<div class="btns"><button type="button" id="s10b-reset">Empezar de nuevo</button></div>
+<div class="readout texto" id="s10b-out" aria-live="polite"></div></div></section>
+<section><h2>Postmortems sin culpables</h2><div class="prose"><p>Cuando el incidente termina empieza la parte que más vale: entender qué pasó para que no se repita. El documento se llama <b>postmortem</b> (en algunos equipos, <i>retrospectiva de incidente</i>), y el capítulo 15 del libro de SRE lo pide <b>sin culpables</b> (<i>blameless</i>): busca qué en el sistema y en el proceso permitió el error, no quién lo cometió.</p><p>La razón es práctica. Si cada incidente termina con alguien castigado, la gente aprende a esconder errores, a no contar lo que vio y a no tocar nada. Si se escribe que «Diego no recalculó las conexiones», la acción es «que Diego tenga más cuidado», y el mismo error lo comete otra persona el año que viene. Si se escribe que «nada obligaba a recalcular las conexiones al cambiar el máximo del escalado», la acción es una prueba automática que lo exige.</p></div><div class="analogia"><b>Imagínalo así</b><p>En aviación, las investigaciones de accidentes buscan la cadena de causas (el diseño de un tablero, un procedimiento confuso, el cansancio) y no un piloto a quien culpar. Por eso los pilotos reportan sus propios errores: saben que el reporte sirve para cambiar el sistema, no para castigarlos.</p></div><div class="prose"><p>La carpeta trae la plantilla, <code>plantilla-postmortem.md</code>, y el postmortem del INC-118 ya escrito, <code>postmortem-INC-118.md</code>. Sus partes:</p><ol class="steps"><li><span><b>Resumen</b> de tres líneas, para quien no lee más.</span></li><li><span><b>Impacto</b>, con las cifras del SLO: 14.100 peticiones malas, 9,4 minutos equivalentes de caída, 21,8 % del presupuesto.</span></li><li><span><b>Línea de tiempo</b>, minuto a minuto, desde el primer síntoma hasta el cierre.</span></li><li><span><b>Causas y factores que contribuyeron.</b> Casi nunca hay una sola: el tamaño del grupo de conexiones fijado para 3 réplicas, una prueba de disponibilidad que no revisaba la base y unas pruebas de carga que nunca llegaron a 10 réplicas. Quitar cualquiera de las tres habría evitado el incidente.</span></li><li><span><b>Detección, respuesta y recuperación</b>: cuánto se tardó en cada etapa y por qué.</span></li><li><span><b>Lo que salió bien, lo que salió mal y dónde hubo suerte.</b> «Dónde tuvimos suerte» es la sección más honesta: el máximo del escalado era 10 y no 20.</span></li><li><span><b>Acciones</b>, cada una con tipo (prevenir, detectar, mitigar), prioridad, un responsable por rol y un ticket. Como el incidente gastó más del 20 % del presupuesto, la política exige al menos una P0: «<code>/salud/lista</code> revisa que haya una conexión libre a la base».</span></li></ol><p>Un postmortem que nadie lee no sirve. Se revisa en grupo, se publica para toda la ingeniería y sus acciones se siguen hasta cerrarlas. Muchos equipos los guardan en un repositorio y los releen antes de temporadas como el Black Friday.</p></div></section>
+<section><h2>Ingeniería del caos</h2><div class="prose"><p>Los postmortems aprenden de fallas que ya ocurrieron. La <b>ingeniería del caos</b> (<i>chaos engineering</i>) busca las próximas antes de que lleguen: provoca fallas a propósito, de forma controlada, para ver si el sistema aguanta como se cree. La definición de «Principles of Chaos Engineering» es «la disciplina de experimentar sobre un sistema para ganar confianza en su capacidad de soportar condiciones turbulentas en producción». La popularizó Netflix con Chaos Monkey, un programa que apaga servidores al azar en horario laboral para obligar a que todo resista la pérdida de uno.</p><p>Un experimento de caos no es romper cosas por diversión. Tiene cuatro pasos, según esos principios:</p><ol class="steps"><li><span><b>Definir el estado estable</b> con una medida que se vea desde afuera: el rendimiento, la tasa de errores, la latencia. Para pedidos, el SLO.</span></li><li><span><b>Formular la hipótesis</b> de que ese estado se mantendrá en un grupo de control y en un grupo experimental.</span></li><li><span><b>Introducir fallas</b> que imitan las reales: un proceso que muere, una conexión cortada, una dependencia lenta, un pico de tráfico.</span></li><li><span><b>Intentar refutar la hipótesis</b> buscando diferencias entre los dos grupos.</span></li></ol><p>Y una regla que se cumple siempre: <b>acotar el radio de explosión</b> (<i>blast radius</i>). Se empieza en un ambiente de pruebas o con una parte mínima del tráfico, con una condición de aborto automática y con la guardia avisada. Los principios piden llegar a producción con el tiempo, porque solo el tráfico real dice cómo se comporta el sistema, pero nadie empieza ahí. Muchos equipos organizan <b>días de juego</b> (<i>game days</i>): una mañana agendada para inyectar fallas y practicar la respuesta, incluidos los manuales. El INC-118, por ejemplo, se habría encontrado con un experimento simple: forzar el escalado a 10 réplicas en preproducción.</p><p><code>cap10_sre/caos.mjs</code> corre un experimento pequeño contra el servicio de pedidos. Levanta un servicio aparte en un puerto libre (así no toca el que tengas corriendo), le manda 600 peticiones sin fallas (el control) y otras 600 con <code>FALLAR</code> (el experimento), mide el SLO desde los logs de cada corrida y se aborta solo si una tanda de 100 pasa del 10 % de errores.</p></div><figure class="fig fig-flujo" id="10-diagrama-6"><div class="lienzo"><svg viewBox="0 0 900 360" style="min-width:740px" role="img" aria-label="Un experimento de caos, paso a paso, con las cifras de caos.mjs. 1: definir el estado estable, disponibilidad de 99,9 por ciento o más. 2: hipótesis: con fallas inyectadas, el servicio se degrada y la alerta de consumo rápido lo ve. 3: grupo de control con FALLAR=0, 600 peticiones y 0 errores, y grupo experimental con FALLAR=2, lado a lado. 4: inyectar la falla con un radio de explosión acotado: un servicio aparte, 600 peticiones, aborto automático si los errores pasan del 10 por ciento en una tanda de 100. 5: comparar e intentar refutar la hipótesis: 10 errores, 98,33 por ciento, tasa de 16,7 por encima de 14,4: la alerta lo vería. Abajo, el ciclo que vuelve al principio: cada experimento que encuentra algo termina en una acción.">
+<defs>
+<marker id="m10d6-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker>
+</defs>
+<rect x="14" y="30" width="160" height="200" rx="10" class="c-apl"/>
+<text x="94" y="56" class="t t-s t-b k-apl" text-anchor="middle">① Estado estable</text>
+<text x="26" y="86" class="t t-xs">Una medida que se ve</text>
+<text x="26" y="102" class="t t-xs">desde afuera: el SLO.</text>
+<text x="94" y="150" class="t t-b" text-anchor="middle">≥ 99,9 %</text>
+<text x="94" y="170" class="t t-xs t-m" text-anchor="middle">sin 5xx</text>
+<rect x="192" y="30" width="160" height="200" rx="10" class="c-apl"/>
+<text x="272" y="56" class="t t-s t-b k-apl" text-anchor="middle">② Hipótesis</text>
+<text x="204" y="86" class="t t-xs">Con fallas inyectadas,</text>
+<text x="204" y="102" class="t t-xs">el servicio se degrada</text>
+<text x="204" y="118" class="t t-xs">y la alerta de consumo</text>
+<text x="204" y="134" class="t t-xs">rápido (14,4×) lo ve.</text>
+<rect x="370" y="30" width="160" height="200" rx="10" class="caja"/>
+<text x="450" y="56" class="t t-s t-b" text-anchor="middle">③ Dos grupos</text>
+<rect x="382" y="74" width="136" height="60" rx="6" style="fill:var(--good-soft);stroke:var(--good)"/>
+<text x="450" y="96" class="t t-xs t-b" text-anchor="middle" style="fill:var(--good)">control · FALLAR=0</text>
+<text x="450" y="114" class="t t-xs" text-anchor="middle">600 pet. · 0 errores</text>
+<rect x="382" y="146" width="136" height="60" rx="6" style="fill:var(--warm-soft);stroke:var(--warm)"/>
+<text x="450" y="168" class="t t-xs t-b" text-anchor="middle" style="fill:var(--warm)">experimento</text>
+<text x="450" y="186" class="t t-xs" text-anchor="middle">FALLAR=2 · 600 pet.</text>
+<rect x="548" y="30" width="160" height="200" rx="10" style="fill:var(--warm-soft);stroke:var(--warm)"/>
+<text x="628" y="56" class="t t-s t-b" text-anchor="middle" style="fill:var(--warm)">④ Radio acotado</text>
+<text x="560" y="86" class="t t-xs">Servicio aparte en un</text>
+<text x="560" y="102" class="t t-xs">puerto libre.</text>
+<text x="560" y="128" class="t t-xs">Tandas de 100: si una</text>
+<text x="560" y="144" class="t t-xs">pasa del 10 % de</text>
+<text x="560" y="160" class="t t-xs">errores, se aborta.</text>
+<text x="628" y="200" class="t t-xs t-b" text-anchor="middle">FALLAR=15 → ABORTADO</text>
+<rect x="726" y="30" width="160" height="200" rx="10" class="d-sis"/>
+<text x="806" y="56" class="t t-s t-b" text-anchor="middle">⑤ Refutar</text>
+<text x="738" y="86" class="t t-xs">10 errores de 600</text>
+<text x="738" y="102" class="t t-xs">98,33 % de disponibilidad</text>
+<text x="738" y="128" class="t t-xs">tasa 16,7× &gt; 14,4×</text>
+<text x="806" y="170" class="t t-xs t-b" text-anchor="middle">la alerta lo vería:</text>
+<text x="806" y="186" class="t t-xs t-b" text-anchor="middle">hipótesis en pie</text>
+<path d="M174 130H188M352 130H366M530 130H544M708 130H722" class="ln" marker-end="url(#m10d6-a)"/>
+<path d="M806 230V290H94V234" class="ln ln-d" marker-end="url(#m10d6-a)"/>
+<text x="450" y="282" class="t t-s" text-anchor="middle">si el experimento encuentra algo: una acción, como en un postmortem sin incidente</text>
+<text x="450" y="330" class="t t-xs t-m" text-anchor="middle">Los errores cambian en cada corrida: entre 5 y 20 de 600 es normal con FALLAR=2.</text>
+</svg></div><figcaption><b>Un experimento de caos, paso a paso.</b> Cinco pasos de izquierda a derecha, con las cifras de <code>caos.mjs</code>. ① Definir el estado estable: disponibilidad de 99,9 % o más. ② Hipótesis: con fallas inyectadas, el servicio se degrada y la alerta de consumo rápido lo ve. ③ Grupo de control (FALLAR=0, 600 peticiones, 0 errores) y grupo experimental (FALLAR=2), lado a lado. ④ Inyectar la falla con un radio de explosión acotado: un servicio aparte, 600 peticiones, aborto automático si los errores pasan del 10 % en una tanda de 100. ⑤ Comparar e intentar refutar la hipótesis: 10 errores, 98,33 %, tasa de 16,7× por encima de 14,4×: la alerta lo vería. Abajo, el ciclo que vuelve al principio: cada experimento que encuentra algo termina en una acción, como un postmortem sin incidente.</figcaption></figure><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Un experimento de caos con FALLAR</h3></div><p>Vas a correr el control y el experimento, a medir los logs del experimento con el calculador del SLO y a ver cómo se aborta un experimento que se sale de su radio de explosión. Desde la carpeta <code>pedidos-devops</code>:</p><div class="cmds"><div class="cmd-panel" data-so="win mac linux"><div class="cmd-l"><code>node cap10_sre/caos.mjs</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap10_sre/slo-desde-logs.mjs cap10_sre/dist/logs-caos.jsonl</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap10_sre/caos.mjs 15</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps"><li><span>En la primera línea, compara la disponibilidad del control con la del experimento.</span></li><li><span>En la segunda, mira cuánto del presupuesto de esas 600 peticiones se gastó.</span></li><li><span>Corre la primera línea dos o tres veces más y anota cuántos errores salen cada vez.</span></li></ol><p><b>Qué observar:</b> el control termina con 600 peticiones, 0 errores, disponibilidad de 100,00 % y «hipótesis de estado estable: se cumple». El experimento con <code>FALLAR=2</code> dio, en la máquina donde se escribió el curso, 10 errores, 98,33 % y una tasa de consumo de 16,7×, por encima de 14,4×: la alerta de consumo rápido lo vería. El calculador lee el mismo archivo y dice «NO cumple», con 0,6 peticiones malas permitidas y 10 gastadas. Con <code>FALLAR=15</code>, el experimento se aborta en la primera tanda de 100 («ABORTADO: pasó del 10 % de errores»). Al repetir con <code>FALLAR=2</code> los errores cambian (entre 5 y 20 es normal con 600 peticiones), y alguna vez la tasa puede quedar por debajo de 14,4×: con pocas peticiones, el azar pesa, y por eso las alertas reales miran ventanas de una hora o más.</p></div><div class="prose"><p>Las herramientas de caos del mercado (Chaos Mesh y LitmusChaos para Kubernetes, AWS Fault Injection Service, Gremlin, como ejemplos) hacen lo mismo a escala: matan pods, agregan latencia a la red, llenan discos, cortan una zona entera. Lo que no cambia es el método: hipótesis, radio acotado, medida contra el SLO y una acción al final.</p></div><div class="ml"><b>En la práctica</b><p><b>La reunión del lunes en Tienda Ejemplo.</b> Cada lunes, Gonzalo y Diego miran tres cosas durante quince minutos: el presupuesto de error de pedidos en los últimos 30 días, las alertas que llamaron a la guardia la semana anterior (y si cada una merecía hacerlo) y las acciones abiertas de los postmortems. Después del INC-118, el presupuesto quedó en 58,2 % y la política dijo «normal»: la 1.5 salió el jueves 3 de diciembre, al terminar el congelamiento de Black Friday, con su canario. Las dos acciones P0 se cerraron esa semana. En enero, un día de juego en preproducción forzó el escalado a 10 réplicas: la prueba de disponibilidad nueva sacó del Service a las réplicas sin conexiones, como se esperaba, y el manual de respuesta ganó un paso que nadie había escrito.</p></div></section>
+<section><h2>Lo que te llevas</h2><div class="prose"><p><b>Un presupuesto de error que equilibra la velocidad de cambio con la estabilidad.</b> SRE nació en Google en 2003 cuando le pidieron a ingenieros de software que diseñaran la operación, y propone medir la confiabilidad con números: un SLI es una proporción de eventos buenos, un SLO es el objetivo que ese SLI debe cumplir en una ventana (99,9 % de peticiones sin 5xx y 99 % bajo 300 ms en 30 días para pedidos) y un SLA es una promesa con consecuencias, más laxa que el SLO. El 100 % es el objetivo equivocado: el 0,1 % que sobra es el presupuesto de error, 43,2 minutos o 64.800 peticiones malas al mes, y una política escrita dice cuándo se despliega normal, con precaución o nada. La tasa de consumo dice qué tan rápido se gasta, y las alertas de varias ventanas del Workbook (14,4× en 1 hora y 5 minutos, 6× en 6 horas y 30 minutos, 1× en 3 días y 6 horas) llaman a la guardia solo cuando el presupuesto está en peligro. El trabajo repetitivo se mide y se automatiza, con un tope del 50 %; las guardias son sostenibles y cada alerta trae su manual; los incidentes se declaran temprano, con severidad y roles separados, y se comunican seguido; el postmortem sin culpables busca qué permitió el error, como en el INC-118, y la ingeniería del caos busca la próxima falla con hipótesis y un radio de explosión acotado. El capítulo siguiente pone todo esto en el camino de cada cambio: cómo se pide, se aprueba, se registra y se revierte un cambio en producción.</p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>¿Por qué un 404 cuenta como una petición buena en el SLI de disponibilidad de pedidos?</summary><p>Porque el servicio funcionó bien: respondió correctamente que el pedido no existe. El SLI mide fallas del servicio (5xx), no errores del cliente.</p></details><details><summary>¿De dónde salen los 43,2 minutos del presupuesto de pedidos?</summary><p>Del 0,1 % que deja el SLO de 99,9 %, aplicado a 30 días: 0,001 × 30 × 24 × 60 = 43,2 minutos de caída total.</p></details><details><summary>¿Qué significa una tasa de consumo de 14,4 y de dónde sale ese número?</summary><p>Que el presupuesto se gasta 14,4 veces más rápido que lo que permite el SLO: a ese ritmo se acaba en 50 horas. Sale de pedir una alerta cuando se gasta el 2 % del presupuesto de 30 días en 1 hora: 0,02 × 720 = 14,4.</p></details><details><summary>¿Para qué sirve la ventana corta en una alerta de varias ventanas?</summary><p>Para que la alerta se apague pronto cuando el problema termina; sin ella, la ventana larga seguiría alta durante casi una hora después de arreglarlo, como pasa a las 20:35 del INC-118.</p></details><details><summary>En el INC-118, ¿por qué el postmortem era obligatorio aunque la política dijera «normal»?</summary><p>Porque la regla del postmortem mira cada incidente: gastó el 21,8 % del presupuesto, más del 20 %. La política de despliegues mira lo que queda (58,2 %).</p></details><details><summary>¿Por qué no conviene que quien coordina un incidente también opere el sistema?</summary><p>Porque con las manos en el teclado nadie mira el cuadro completo, asigna tareas ni comunica; el método separa los roles para que cada cosa tenga dueño.</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>¿Qué es el sistema de comando de incidentes (ICS) y por qué lo crearon los bomberos de California?<small>Pista: busca «Incident Command System history FIRESCOPE».</small></li><li>¿Cómo se mide un SLO de latencia con histogramas en Prometheus y qué cambia si el umbral no es borde de cubo?<small>Pista: busca «Prometheus apdex histogram_quantile SLO latency buckets».</small></li><li>¿Qué son las herramientas como Sloth o Pyrra, que generan reglas de SLO para Prometheus?<small>Pista: busca «Sloth SLO generator Prometheus».</small></li><li>¿Qué es el «tiempo medio de recuperación» (MTTR) y por qué el informe DORA lo cambió por otra medida?<small>Pista: busca «DORA failed deployment recovery time MTTR».</small></li><li>¿Qué son los créditos de servicio de un SLA de nube y cómo se calculan?<small>Pista: busca el SLA público de un servicio de cómputo de AWS, Google Cloud o Azure.</small></li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="https://sre.google/sre-book/introduction/" target="_blank" rel="noopener">Site Reliability Engineering: Introduction <small>el origen de SRE en Google y sus principios, en inglés</small></a><a class="vid" href="https://sre.google/workbook/alerting-on-slos/" target="_blank" rel="noopener">Alerting on SLOs <small>las seis formas de alertar sobre un SLO y la tabla de tasas de consumo, del Workbook, en inglés</small></a><a class="vid" href="https://sre.google/workbook/error-budget-policy/" target="_blank" rel="noopener">Example Error Budget Policy <small>la política de ejemplo con el congelamiento y el postmortem obligatorio, en inglés</small></a><a class="vid" href="https://sre.google/sre-book/managing-incidents/" target="_blank" rel="noopener">Managing Incidents <small>los roles y cuándo declarar un incidente, en inglés</small></a><a class="vid" href="https://sre.google/sre-book/postmortem-culture/" target="_blank" rel="noopener">Postmortem Culture: Learning from Failure <small>el postmortem sin culpables, en inglés</small></a><a class="vid" href="https://principlesofchaos.org/" target="_blank" rel="noopener">Principles of Chaos Engineering <small>la definición y los principios de la ingeniería del caos, en inglés</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function(){
+  const raiz=document.querySelector('[id="10-lab-1"]');
+  const $=s=>raiz.querySelector(s);
+  const POR_MIN=1500, PERMITIDAS=64800, TOTAL=POR_MIN*30*1440;
+  const EV={
+    inc:{nombre:'INC-118',malas:47*300,col:'var(--warm)'},
+    desp:{nombre:'despliegue malo',malas:10*POR_MIN*0.05,col:'var(--c-tra)'},
+    caida:{nombre:'caída total',malas:15*POR_MIN,col:'var(--c-red)'},
+    pasarela:{nombre:'pasarela lenta',malas:120*POR_MIN*0.01,col:'var(--c-enl)'}
+  };
+  const FONDO=Math.round(TOTAL*0.0002);
+  const TASAS=[1,2,3,6,14.4,36,72,144,200,500,1000];
+  let fondo=true, lista=[];
+  const mil=n=>Math.round(n).toLocaleString('es-ES',{useGrouping:'always'});
+  const pct=(x,d)=>(x*100).toFixed(d).replace('.',',')+' %';
+  const dur=min=>min>=2880?(min/1440).toFixed(1).replace('.',',')+' días':min>=120?(min/60).toFixed(1).replace('.',',')+' horas':Math.round(min)+' minutos';
+  function pintar(){
+    const segs=[]; if(fondo) segs.push({nombre:'fondo del mes',malas:FONDO,col:'var(--accent)'});
+    lista.forEach(k=>segs.push(EV[k]));
+    const malas=segs.reduce((a,s)=>a+s.malas,0), gastado=malas/PERMITIDAS, restante=1-gastado;
+    let acum=0;
+    $('#s10a-barra').innerHTML=segs.map(s=>{const w=Math.max(0,Math.min(s.malas/PERMITIDAS,1-acum)); acum+=w; return '<i style="width:'+(w*100)+'%;background:'+s.col+'" title="'+s.nombre+'"></i>';}).join('');
+    $('#s10a-barra').setAttribute('aria-label','Presupuesto de error gastado: '+pct(gastado,1));
+    const nombres={}; segs.forEach(s=>{nombres[s.nombre]=nombres[s.nombre]||{col:s.col,n:0,malas:0};nombres[s.nombre].n++;nombres[s.nombre].malas+=s.malas;});
+    $('#s10a-ley').innerHTML=Object.entries(nombres).map(([n,v])=>'<span><i style="background:'+v.col+'"></i>'+n+(v.n>1?' ×'+v.n:'')+': '+mil(v.malas)+' ('+pct(v.malas/PERMITIDAS,1)+')</span>').join('')||'<span>Sin fallas este mes.</span>';
+    $('#s10a-gastado').textContent=pct(gastado,1);
+    $('#s10a-malas').textContent=mil(malas);
+    $('#s10a-min').textContent=(malas/POR_MIN).toFixed(1).replace('.',',')+' min';
+    $('#s10a-disp').textContent=pct(1-malas/TOTAL,3);
+    const mayor=Math.max(0,...lista.map(k=>EV[k].malas))/PERMITIDAS;
+    const pol=$('#s10a-pol');
+    let estado,txt;
+    if(restante<=0){estado='congelado';txt='<b>Congelado.</b> El presupuesto se agotó: la 1.6.0 no sale. Solo se despliegan correcciones de fiabilidad y de seguridad hasta volver dentro del SLO.';}
+    else if(restante<0.25){estado='precaucion';txt='<b>Precaución.</b> Queda '+pct(restante,1)+': la 1.6.0 puede salir solo con canario, en horario laboral y con alguien mirando.';}
+    else {estado='normal';txt='<b>Normal.</b> Queda '+pct(restante,1)+': Diego despliega la 1.6.0 al ritmo de siempre.';}
+    if(mayor>0.2) txt+=' <b>Postmortem obligatorio:</b> una sola falla gastó '+pct(mayor,1)+' del presupuesto, más del 20 %.';
+    pol.className='s10a-pol '+estado; pol.innerHTML=txt;
+    const t=TASAS[Number($('#s10a-tasa').value)];
+    $('#s10a-tasa-o').textContent=String(t).replace('.',',')+'×';
+    const fr=t*0.001;
+    let m='Una tasa de <b>'+String(t).replace('.',',')+'×</b> es un '+pct(fr,fr<0.01?2:1)+' de errores. ';
+    m+='Con el presupuesto entero, se acabaría en <b>'+dur(30*1440/t)+'</b>';
+    m+=restante>0?'; con lo que queda ('+pct(restante,1)+'), en <b>'+dur(restante*30*1440/t)+'</b>. ':'; hoy ya no queda nada. ';
+    if(t>=14.4) m+='<span class="warn">Pasa de 14,4×: si dura, la alerta de consumo rápido llama a la guardia.</span>';
+    else if(t>=6) m+='<span class="warn">Pasa de 6×: la alerta de 6 horas y 30 minutos llamaría.</span>';
+    else if(t>1) m+='Solo la alerta lenta (1× en 3 días) abriría un ticket.';
+    else m+='A este ritmo se gasta justo lo que el SLO permite: no suena nada.';
+    $('#s10a-out').innerHTML=m;
+  }
+  $('#s10a-eventos').addEventListener('click',e=>{const b=e.target.closest('button'); if(!b) return; lista.push(b.dataset.e); pintar();});
+  $('#s10a-fondo').addEventListener('click',()=>{fondo=!fondo; $('#s10a-fondo').setAttribute('aria-pressed',fondo); pintar();});
+  $('#s10a-quitar').addEventListener('click',()=>{lista.pop(); pintar();});
+  $('#s10a-reset').addEventListener('click',()=>{lista=[]; fondo=true; $('#s10a-fondo').setAttribute('aria-pressed',true); pintar();});
+  $('#s10a-tasa').addEventListener('input',pintar);
+  pintar();
+})();
+</script>
+<script>
+(function(){
+  const raiz=document.querySelector('[id="10-lab-2"]');
+  const $=s=>raiz.querySelector(s);
+  const POR_MIN=1500, PERMITIDAS=64800, INICIO=19*60+40;
+  // Cada opción: texto, minutos que cuesta, fracción de errores que queda, si es buena, y qué pasa.
+  const PASOS=[
+    {t:'19:44 · Suena la alerta',p:'«PedidosPresupuestoConsumoRapido: pedidos gasta el presupuesto de error demasiado rápido». Estás de guardia.',o:[
+      {x:'Reconocer la alerta y abrir el panel de pedidos y el manual que enlaza',m:3,f:0.2,b:true,r:'Reconoces: nadie más persigue la alerta. El panel muestra 20 % de 503 desde las 19:40.'},
+      {x:'Esperar diez minutos a ver si se arregla solo',m:10,f:0.2,b:false,r:'No se arregla. Diez minutos más de errores, y la secundaria recibe la llamada porque no reconociste.'},
+      {x:'Reiniciar todos los pods de pedidos de una vez, por las dudas',m:8,f:0.35,b:false,r:'Mientras los pods reinician, la capacidad cae y los errores suben al 35 %. Las réplicas 9 y 10 vuelven igual de rotas.'}]},
+    {t:'Declarar o no',p:'Los clientes lo notan: falla 1 de cada 5 pedidos. ¿Qué haces?',o:[
+      {x:'Declarar un incidente SEV-2, tomar la coordinación y pedirle a Diego que opere',m:2,f:null,b:true,r:'Roles claros: tú coordinas y no tocas el sistema; Diego es el único que cambia algo.'},
+      {x:'Arreglarlo tú solo sin avisar a nadie, para no molestar',m:6,f:null,b:false,r:'Atención recibe llamadas sin saber qué decir y Olga ve errores en el panel. Nadie te ayuda a pensar.'},
+      {x:'Declarar SEV-1 y despertar a toda la empresa',m:4,f:null,b:false,r:'Llega gente que no puede ayudar y pregunta lo mismo. Un SEV-1 es para cuando nadie puede comprar.'}]},
+    {t:'Comunicar',p:'Atención y los equipos del panel y de la app preguntan qué pasa.',o:[
+      {x:'Actualización corta: falla 1 de cada 5 pedidos desde las 19:40; reintentar funciona; próxima actualización en 15 minutos',m:2,f:null,b:true,r:'Atención ya sabe qué decirle a los clientes, y la app puede sugerir reintentar.'},
+      {x:'Esperar a tener la causa antes de decir nada',m:0,f:null,b:false,r:'No pierdes minutos, pero atención pasa media hora sin respuestas y los clientes reintentan a ciegas.'},
+      {x:'Escribir «estamos viendo algo» en el canal general',m:1,f:null,b:false,r:'Nadie sabe a quién afecta ni qué hacer. Diez personas preguntan en el canal y te interrumpen.'}]},
+    {t:'Buscar qué cambió',p:'No hay causa todavía. ¿Por dónde empiezas?',o:[
+      {x:'Preguntar qué cambió: despliegues, configuración y escalado',m:4,f:null,b:true,r:'No hubo despliegue hoy. Pero el escalado subió de 7 a 10 réplicas a las 19:38, dos minutos antes de la falla.'},
+      {x:'Revertir la última versión por las dudas',m:10,f:null,b:false,r:'La última versión llevaba tres días en producción sin problemas. El rollback tarda y los errores siguen igual.'},
+      {x:'Buscar en los logs los 503 y agruparlos por pod',m:6,f:null,b:true,r:'Todos los 503 vienen de dos pods, los dos más nuevos. Las métricas de la base marcan 150 de 150 conexiones.'}]},
+    {t:'Mitigar',p:'Las réplicas 9 y 10 no tienen conexiones a la base, que acepta 150 (20 por réplica). ¿Qué le pides a Diego?',o:[
+      {x:'Bajar el máximo del escalado a 7 y eliminar los pods 9 y 10',m:5,f:0.0002,b:true,r:'Con 7 réplicas, 140 conexiones: todas atienden. Los errores vuelven al 0,02 % de siempre.'},
+      {x:'Subir el máximo del escalado a 15 para repartir mejor la carga',m:8,f:0.45,b:false,r:'Cada réplica nueva tampoco consigue conexiones: el error sube al 45 %. Hay que deshacerlo.'},
+      {x:'Subir a mano el límite de conexiones de la base en producción',m:15,f:0.0002,b:false,r:'Funciona, pero hay que reiniciar la base: 15 minutos con riesgo y un cambio sin registrar. Mitigar es lo más rápido y reversible.'}]},
+    {t:'Cerrar',p:'Los errores volvieron a la normalidad.',o:[
+      {x:'Vigilar 30 minutos, cerrar el incidente, comunicar el cierre y agendar el postmortem',m:0,f:null,b:true,r:'Cerrado. El postmortem se escribe esta semana, sin culpables.'},
+      {x:'Cerrar ya y volver a lo que hacías',m:0,f:null,b:false,r:'Nadie escribe el postmortem y las réplicas siguen con 20 conexiones cada una: el próximo pico de tráfico repite el incidente.'}]}
+  ];
+  let paso, minuto, frac, malas, mitigadoEn, bitacora, malasDecisiones, intentos;
+  const hora=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+  const mil=n=>Math.round(n).toLocaleString('es-ES',{useGrouping:'always'});
+  const pct=(x,d)=>(x*100).toFixed(d).replace('.',',')+' %';
+  function avanzar(min){ if(mitigadoEn===null) malas+=min*POR_MIN*frac; minuto+=min; }
+  function tablero(){
+    $('#s10b-hora').textContent=hora(minuto);
+    $('#s10b-err').textContent=pct(frac,frac<0.01?2:0);
+    $('#s10b-malas').textContent=mil(malas);
+    const g=malas/PERMITIDAS;
+    $('#s10b-pres').textContent=pct(g,1);
+    $('#s10b-med').style.width=Math.min(100,g*100)+'%';
+  }
+  function mostrarPaso(){
+    tablero();
+    if(paso>=PASOS.length){ final(); return; }
+    const P=PASOS[paso];
+    $('#s10b-paso').innerHTML='<h4>Paso '+(paso+1)+' de '+PASOS.length+' · '+P.t+'</h4><p>'+P.p+'</p><div class="s10b-ops">'+P.o.map((o,i)=>'<button type="button" data-i="'+i+'">'+o.x+'</button>').join('')+'</div>';
+  }
+  function elegir(i){
+    const P=PASOS[paso], o=P.o[i];
+    intentos++;
+    avanzar(o.m);
+    if(o.f!==null){ frac=o.f; if(o.f<0.001&&mitigadoEn===null) mitigadoEn=minuto; }
+    if(!o.b) malasDecisiones++;
+    bitacora.push('<div><b>'+hora(minuto)+'</b> '+(o.b?'<span class="ok">✓</span> ':'<span class="warn">✗</span> ')+o.r+'</div>');
+    $('#s10b-bit').innerHTML=bitacora.join('');
+    // Una mala decisión en la mitigación no termina el paso: hay que deshacerla y elegir otra vez.
+    const repetir=paso===4&&!o.b&&o.f>0.001;
+    if(!repetir) paso++;
+    $('#s10b-out').innerHTML=o.b?'<span class="ok">Buena decisión.</span> '+(o.m?'Te tomó '+o.m+' min.':''):'<span class="warn">Costó caro.</span> '+(o.m?o.m+' min más'+(frac>=0.2?' con el '+pct(frac,0)+' de errores':'')+'.':'')+(repetir?' Elige otra mitigación.':'');
+    mostrarPaso();
+  }
+  function final(){
+    const dur=(mitigadoEn??minuto)-INICIO, g=malas/PERMITIDAS;
+    $('#s10b-paso').innerHTML='<h4>Incidente cerrado</h4><p>Duró <b>'+dur+' minutos</b> (de 19:40 a '+hora(mitigadoEn??minuto)+'), con '+mil(malas)+' peticiones malas: <b>'+pct(g,1)+'</b> del presupuesto de 30 días. '+(g>0.2?'Pasa del 20 %: la política exige postmortem con una acción P0.':'Queda por debajo del 20 %, pero el postmortem igual vale la pena.')+'</p><p>El INC-118 real duró 47 minutos y gastó 21,8 %: se perdieron minutos descartando un despliegue que no existió y buscando los dos pods.</p>';
+    $('#s10b-out').innerHTML=malasDecisiones?'Tomaste '+malasDecisiones+' '+(malasDecisiones>1?'decisiones':'decisión')+' que costaron tiempo o confianza. Repasa la bitácora y prueba otra vez.':'<span class="ok">Ruta limpia:</span> reconocer, declarar con roles, comunicar, preguntar qué cambió, mitigar con lo más reversible y cerrar con postmortem.';
+  }
+  function reset(){ paso=0; minuto=19*60+44; frac=0.2; malas=4*POR_MIN*0.2; mitigadoEn=null; bitacora=['<div><b>19:40</b> Empiezan los 503 (nadie lo sabe todavía).</div><div><b>19:44</b> Suena la alerta de consumo rápido.</div>']; malasDecisiones=0; intentos=0; $('#s10b-bit').innerHTML=bitacora.join(''); $('#s10b-out').innerHTML='Elige qué haces. Cada minuto con 20 % de errores son 300 peticiones malas.'; mostrarPaso(); }
+  $('#s10b-paso').addEventListener('click',e=>{const b=e.target.closest('button[data-i]'); if(!b) return; elegir(Number(b.dataset.i));});
+  $('#s10b-reset').addEventListener('click',reset);
+  reset();
+})();
+</script>
+</body>
+</html>

@@ -38,7 +38,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 <section>
   <h2>Cómo usar este curso</h2>
   <div class="prose">
-    <p><b>Estado.</b> El curso está en preparación. La <a href="temario.html">tabla de contenido</a> ya tiene los 12 capítulos con sus secciones y sus laboratorios, y está en revisión.</p>
+    <p><b>Estado.</b> Curso completo: los 12 capítulos tienen sus laboratorios, diagramas y prácticas. Empieza por la <a href="temario.html">tabla de contenido</a> o por el primer capítulo.</p>
     <p><b>Para quién es.</b> Para desarrolladores que quieren entender qué pasa después del commit, y para quien trabaja en operación y quiere entender el lado del desarrollo. Conviene manejar la terminal (Línea de comandos) y haber escrito algún programa; no hace falta saber de servidores.</p>
     <p><b>Cómo está hecho.</b> Un mismo servicio recorre el curso: la API de pedidos de una tienda. Se versiona con Git, pasa por un pipeline, se empaqueta en una imagen firmada, corre en un clúster, se despliega por etapas, se observa y se opera con objetivos de servicio. Cada capítulo tiene laboratorios interactivos y prácticas en la terminal, con comandos para cada sistema operativo.</p>
   </div>
@@ -52,33 +52,33 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 
 <details class="stage" id="parte-1" open><summary><h2><span class="pn">Parte 1</span> Cultura y código</h2><span class="cuenta" data-etapa-cuenta="1"></span></summary>
   <div class="mods">
-    <div class="mod soon" data-id="que-es-devops"><span class="n">01</span><b>Qué es DevOps y por qué</b><p>El muro entre desarrollo y operación, el flujo de valor de un cambio y las métricas que distinguen a los equipos que entregan bien.</p></div>
-    <div class="mod soon" data-id="git"><span class="n">02</span><b>Git a fondo</b><p>Commits, ramas, fusiones y rebase, modelos de ramas, Conventional Commits, SemVer y pull requests.</p></div>
+    <a class="mod" data-id="que-es-devops" href="01-que-es-devops.html"><span class="n">01</span><b>Qué es DevOps y por qué</b><p>El muro entre desarrollo y operación, el flujo de valor de un cambio y las métricas que distinguen a los equipos que entregan bien.</p></a>
+    <a class="mod" data-id="git" href="02-git.html"><span class="n">02</span><b>Git a fondo</b><p>Commits, ramas, fusiones y rebase, modelos de ramas, Conventional Commits, SemVer y pull requests.</p></a>
   </div>
 </details>
 
 <details class="stage" id="parte-2" open><summary><h2><span class="pn">Parte 2</span> Integrar y empaquetar</h2><span class="cuenta" data-etapa-cuenta="2"></span></summary>
   <div class="mods">
-    <div class="mod soon" data-id="integracion-continua"><span class="n">03</span><b>Integración continua</b><p>Pipelines que compilan, prueban y analizan cada cambio, con *quality gates* que no dejan pasar lo que falla.</p></div>
-    <div class="mod soon" data-id="contenedores"><span class="n">04</span><b>Contenedores: imágenes, capas y Docker Compose</b><p>Empaquetar el servicio con todo lo que necesita, para que corra igual en cualquier lugar.</p></div>
+    <a class="mod" data-id="integracion-continua" href="03-integracion-continua.html"><span class="n">03</span><b>Integración continua</b><p>Pipelines que compilan, prueban y analizan cada cambio, con *quality gates* que no dejan pasar lo que falla.</p></a>
+    <a class="mod" data-id="contenedores" href="04-contenedores.html"><span class="n">04</span><b>Contenedores: imágenes, capas y Docker Compose</b><p>Empaquetar el servicio con todo lo que necesita, para que corra igual en cualquier lugar.</p></a>
   </div>
 </details>
 
 <details class="stage" id="parte-3" open><summary><h2><span class="pn">Parte 3</span> Desplegar</h2><span class="cuenta" data-etapa-cuenta="3"></span></summary>
   <div class="mods">
-    <div class="mod soon" data-id="kubernetes"><span class="n">05</span><b>Orquestación con Kubernetes</b><p>Pods, despliegues, servicios y escalado: un clúster que mantiene el estado que le pides.</p></div>
-    <div class="mod soon" data-id="entrega-continua"><span class="n">06</span><b>Entrega y despliegue continuo</b><p>Azul y verde, canario, *feature flags* y GitOps: desplegar seguido sin arriesgar a todos los usuarios.</p></div>
-    <div class="mod soon" data-id="infraestructura-como-codigo"><span class="n">07</span><b>Infraestructura como código</b><p>Describir servidores, redes y bases de datos en archivos versionados, con Terraform y OpenTofu.</p></div>
-    <div class="mod soon" data-id="la-nube"><span class="n">08</span><b>La nube: cómputo, almacenamiento, redes y costos</b><p>IaaS, PaaS, serverless y lo que cuesta cada decisión, con los tres grandes proveedores como ejemplo.</p></div>
+    <a class="mod" data-id="kubernetes" href="05-kubernetes.html"><span class="n">05</span><b>Orquestación con Kubernetes</b><p>Pods, despliegues, servicios y escalado: un clúster que mantiene el estado que le pides.</p></a>
+    <a class="mod" data-id="entrega-continua" href="06-entrega-continua.html"><span class="n">06</span><b>Entrega y despliegue continuo</b><p>Azul y verde, canario, *feature flags* y GitOps: desplegar seguido sin arriesgar a todos los usuarios.</p></a>
+    <a class="mod" data-id="infraestructura-como-codigo" href="07-infraestructura-como-codigo.html"><span class="n">07</span><b>Infraestructura como código</b><p>Describir servidores, redes y bases de datos en archivos versionados, con Terraform y OpenTofu.</p></a>
+    <a class="mod" data-id="la-nube" href="08-la-nube.html"><span class="n">08</span><b>La nube: cómputo, almacenamiento, redes y costos</b><p>IaaS, PaaS, serverless y lo que cuesta cada decisión, con los tres grandes proveedores como ejemplo.</p></a>
   </div>
 </details>
 
 <details class="stage" id="parte-4" open><summary><h2><span class="pn">Parte 4</span> Operar</h2><span class="cuenta" data-etapa-cuenta="4"></span></summary>
   <div class="mods">
-    <div class="mod soon" data-id="observabilidad"><span class="n">09</span><b>Observabilidad: logs, métricas y trazas</b><p>Las tres señales, OpenTelemetry y cómo seguir una petición entre servicios.</p></div>
-    <div class="mod soon" data-id="sre"><span class="n">10</span><b>SRE: objetivos de servicio e incidentes</b><p>SLI, SLO y presupuestos de error, guardias, incidentes y postmortems sin culpables.</p></div>
-    <div class="mod soon" data-id="cambios-en-produccion"><span class="n">11</span><b>Cambios en producción</b><p>Ambientes, solicitudes de cambio (RFC), aprobaciones, ventanas, reversión y la ética de los entornos.</p></div>
-    <div class="mod soon" data-id="prompts-devops-produccion"><span class="n">12</span><b>Prompts para generar infraestructura y entrega de producción</b><p>Qué pedirle a un asistente para que el Dockerfile, el pipeline, la infraestructura y las alertas que genera sirvan en producción.</p></div>
+    <a class="mod" data-id="observabilidad" href="09-observabilidad.html"><span class="n">09</span><b>Observabilidad: logs, métricas y trazas</b><p>Las tres señales, OpenTelemetry y cómo seguir una petición entre servicios.</p></a>
+    <a class="mod" data-id="sre" href="10-sre.html"><span class="n">10</span><b>SRE: objetivos de servicio e incidentes</b><p>SLI, SLO y presupuestos de error, guardias, incidentes y postmortems sin culpables.</p></a>
+    <a class="mod" data-id="cambios-en-produccion" href="11-cambios-en-produccion.html"><span class="n">11</span><b>Cambios en producción</b><p>Ambientes, solicitudes de cambio (RFC), aprobaciones, ventanas, reversión y la ética de los entornos.</p></a>
+    <a class="mod" data-id="prompts-devops-produccion" href="12-prompts-devops-produccion.html"><span class="n">12</span><b>Prompts para generar infraestructura y entrega de producción</b><p>Qué pedirle a un asistente para que el Dockerfile, el pipeline, la infraestructura y las alertas que genera sirvan en producción.</p></a>
   </div>
 </details>
 

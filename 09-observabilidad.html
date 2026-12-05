@@ -1,0 +1,478 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Observabilidad · DevOps · DevOps</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="El camino de un cambio desde el commit hasta producción: Git, integración continua, contenedores, Kubernetes, despliegue continuo, infraestructura como código, nube, observabilidad y SRE, con artefactos firmados y verificados en el pipeline.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="observabilidad">
+<header class="topbar"><a class="brand" href="index.html">Dev<b>Ops</b></a><span class="eyebrow">Curso visual e interactivo · Desarrollo de software</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 09 DE 12</span><h1>Observabilidad: logs, métricas y trazas</h1><p class="lede">La versión 1.5.1 ya corre en producción y Renata Ortiz dice que su compra tardó una eternidad. ¿Fue pedidos, el inventario, el cobro o la pasarela? Sin mirar adentro, Gonzalo Zambrano solo puede adivinar. Este capítulo recorre las tres señales con que un servicio cuenta lo que le pasa: logs estructurados en JSON, métricas que Prometheus raspa de /metrics con contadores, medidores e histogramas, y trazas que siguen una petición entre servicios gracias a la cabecera traceparent del W3C. Después junta las tres con OpenTelemetry, las pone en paneles de Grafana y termina con lo más difícil: alertas que despiertan a alguien solo cuando el cliente lo siente.</p></header>
+<section><h2>Monitorear frente a observar</h2><div class="prose"><p>El canario del <a href="06-entrega-continua.html">capítulo 6</a> revirtió la versión 1.5.0 de pedidos, la del filtro por canal, y dejó pasar su corrección, la 1.5.1, que quedó en todas las réplicas. Un día después, Renata Ortiz escribe a atención: su compra del pedido 60234 desde la app tardó «una eternidad», aunque al final se cobró bien. Esteban Arango, que hace la app, revisa su lado y no ve nada raro. Diego Paz jura que pedidos responde en milisegundos. Los dos pueden tener razón: la compra pasa por pedidos, por inventario, por pagos y por Pasarela Ejemplo, y cualquiera de esos tramos pudo ser el lento.</p><p>Durante años, operar un servicio fue <b>monitorear</b> (<i>monitoring</i>): elegir de antemano qué mirar (la CPU, la memoria, si el proceso responde) y poner una alarma cuando algo pasa de un umbral. Funciona para los problemas que ya conoces. La pregunta de Renata no está en esa lista: nadie preparó un gráfico de «compras lentas de clientes de Quito que pagan desde la app».</p><p><b>Observabilidad</b> (<i>observability</i>) es la propiedad de un sistema de dejarse entender desde afuera, por lo que emite, sin tener que cambiarlo para cada pregunta nueva. El término viene de la teoría de control. En software significa que cada servicio deja suficiente rastro, bien etiquetado, para responder preguntas que nadie previó: no solo «¿está arriba?», sino «¿por qué <i>esta</i> compra tardó?».</p></div><div class="analogia"><b>Imagínalo así</b><p>Monitorear es el tablero del auto: velocidad, combustible, temperatura y una luz que se enciende cuando el aceite baja. Observar es lo que hace el mecánico con el escáner conectado: lee los registros de cada sensor en el momento del problema y puede reconstruir qué pasó en la falla que el tablero no tenía prevista.</p></div><div class="prose"><p>Los servicios cuentan lo que les pasa con tres <b>señales</b> (<i>signals</i>), que se complementan:</p><ul><li>Un <b>log</b> (<i>log</i>, registro) es un evento con detalle: «a las 17:12:25 llegó un POST a <code>/api/v1/pedidos</code>, respondió 201 en 10 ms». Dice qué pasó en una petición concreta.</li><li>Una <b>métrica</b> (<i>metric</i>) es un número que se agrega en el tiempo: cuántas peticiones por segundo, qué fracción falla, cuánto tarda el 99 % de ellas. Es barata y sirve para alertar y ver tendencias, pero ya no recuerda cada caso.</li><li>Una <b>traza</b> (<i>trace</i>) es el recorrido de una petición por todos los servicios que tocó, con cuánto tardó cada tramo. Dice dónde se fue el tiempo.</li></ul></div><figure class="fig fig-comparacion" id="09-diagrama-1"><div class="lienzo"><svg viewBox="0 0 900 420" style="min-width:720px" role="img" aria-label="Monitorear frente a observar. A la izquierda, monitorear: un tablero con cuatro indicadores fijos, CPU, memoria, peticiones por segundo y servicio arriba, y preguntas preparadas de antemano con una alarma por umbral. A la derecha, observar: los logs, las métricas y las trazas que emite cada servicio, unidos por el mismo traceId, y una pregunta nueva que se responde cruzándolos: por qué tardó la compra del pedido 60234. Abajo: monitorear responde lo que ya sabías preguntar; observar deja preguntar lo que no sabías.">
+<defs>
+<marker id="m09d1-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker>
+</defs>
+<text x="225" y="30" class="t t-b" text-anchor="middle">Monitorear</text>
+<text x="225" y="48" class="t t-s t-m" text-anchor="middle">preguntas preparadas de antemano</text>
+<text x="675" y="30" class="t t-b" text-anchor="middle">Observar</text>
+<text x="675" y="48" class="t t-s t-m" text-anchor="middle">preguntas que nadie previó</text>
+<line x1="450" y1="20" x2="450" y2="350" class="ln ln-d"/>
+
+<rect x="40" y="66" width="370" height="170" rx="10" class="caja"/>
+<rect x="58" y="84" width="160" height="62" rx="6" class="c-tra"/><text x="138" y="108" class="t t-s k-tra" text-anchor="middle">CPU</text><text x="138" y="130" class="t t-b" text-anchor="middle">42 %</text>
+<rect x="232" y="84" width="160" height="62" rx="6" class="c-tra"/><text x="312" y="108" class="t t-s k-tra" text-anchor="middle">memoria</text><text x="312" y="130" class="t t-b" text-anchor="middle">310 MB</text>
+<rect x="58" y="158" width="160" height="62" rx="6" class="c-tra"/><text x="138" y="182" class="t t-s k-tra" text-anchor="middle">peticiones por segundo</text><text x="138" y="204" class="t t-b" text-anchor="middle">25</text>
+<rect x="232" y="158" width="160" height="62" rx="6" style="fill:var(--good-soft);stroke:var(--good)"/><text x="312" y="182" class="t t-s" text-anchor="middle" style="fill:var(--good)">servicio</text><text x="312" y="204" class="t t-b" text-anchor="middle" style="fill:var(--good)">arriba</text>
+<rect x="40" y="252" width="370" height="84" rx="10" class="caja"/>
+<text x="56" y="276" class="t t-s">¿Está arriba? ¿La CPU pasa de 90 %?</text>
+<text x="56" y="296" class="t t-s">¿Se llenó el disco?</text>
+<text x="56" y="322" class="t t-s t-b" style="fill:var(--warm)">Alarma si un número pasa su umbral</text>
+
+<rect x="490" y="66" width="120" height="58" rx="8" class="c-apl"/><text x="550" y="90" class="t t-b k-apl" text-anchor="middle">logs</text><text x="550" y="108" class="t t-xs" text-anchor="middle">qué pasó</text>
+<rect x="615" y="66" width="120" height="58" rx="8" class="c-red"/><text x="675" y="90" class="t t-b k-red" text-anchor="middle">métricas</text><text x="675" y="108" class="t t-xs" text-anchor="middle">cuánto, cada cuánto</text>
+<rect x="740" y="66" width="120" height="58" rx="8" class="c-enl"/><text x="800" y="90" class="t t-b k-enl" text-anchor="middle">trazas</text><text x="800" y="108" class="t t-xs" text-anchor="middle">por dónde pasó</text>
+<path d="M550 124V150H800V124M675 124V150" class="ln"/>
+<rect x="560" y="150" width="230" height="34" rx="17" style="fill:var(--accent-soft);stroke:var(--accent)"/>
+<text x="675" y="172" class="t t-s t-mono" text-anchor="middle">traceId cd6f7160…dc556</text>
+<path d="M675 184V214" class="ln" marker-end="url(#m09d1-a)"/>
+<rect x="490" y="218" width="370" height="118" rx="10" class="caja"/>
+<text x="506" y="242" class="t t-s t-b">«¿Por qué tardó la compra del pedido 60234?»</text>
+<text x="506" y="266" class="t t-s">métrica: el p99 de pagos subió a las 17:12</text>
+<text x="506" y="288" class="t t-s">traza: 851 ms en la llamada a Pasarela Ejemplo</text>
+<text x="506" y="310" class="t t-s">log de pagos: el cobro se aprobó al final</text>
+<text x="506" y="328" class="t t-xs t-m">tres señales, un mismo traceId</text>
+<rect x="40" y="362" width="820" height="44" rx="8" class="d-sis"/>
+<text x="450" y="389" class="t t-s t-b" text-anchor="middle">Monitorear responde lo que ya sabías preguntar; observar deja preguntar lo que no sabías.</text>
+</svg></div><figcaption><b>Monitorear frente a observar.</b> Dos columnas. A la izquierda, monitorear: un tablero con cuatro indicadores fijos (CPU, memoria, peticiones por segundo, servicio arriba) y una lista de preguntas preparadas de antemano, con una alarma por umbral. A la derecha, observar: las tres señales que emite cada servicio (logs, métricas y trazas), unidas por el mismo traceId, y una pregunta nueva que se responde cruzándolas: «¿por qué tardó la compra del pedido 60234?». Abajo, la frase que los separa: monitorear responde lo que ya sabías preguntar; observar deja preguntar lo que no sabías.</figcaption></figure><div class="prose"><p>Las tres señales no compiten: una métrica avisa que algo anda mal, una traza dice en qué servicio y un log de ese servicio dice qué pasó exactamente. El hilo que las une es un identificador, el <b>traceId</b>, que viaja con la petición y queda escrito en las tres. El servicio del curso ya emite las tres desde la 1.4.0: es el «instrumentar desde el principio» del patrón de este capítulo.</p></div></section>
+<section><h2>Logs estructurados</h2><div class="prose"><p>El primer log de un programa suele ser un <code>console.log("pedido creado")</code>. Funciona mientras lo lee una persona en una terminal. En producción hay tres réplicas, cientos de líneas por segundo y nadie mirando: los logs van a un sistema que los guarda y los busca, y una frase libre no se puede filtrar bien.</p><p>Un <b>log estructurado</b> (<i>structured log</i>) escribe cada evento como un registro con campos que tienen nombre, casi siempre una línea de JSON. Es la línea que deja el servicio de pedidos por cada petición:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">{"ts":"2026-12-05T17:12:00.318Z","nivel":"aviso","msg":"peticion","servicio":"pedidos","version":"1.4.0","metodo":"GET","ruta":"/api/v1/pedidos/{id}","estado":404,"duracionMs":8,"traceId":"4bf92f3577b34da6a3ce929d0e0e4736","spanId":"bb7391c97077c77f"}</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Cada campo responde una pregunta que alguien hará durante un problema:</p><ul><li><b><code>ts</code></b>: cuándo, en UTC y en ISO 8601, para ordenar líneas de varios servidores sin pelear con zonas horarias.</li><li><b><code>nivel</code></b>: la gravedad. El servicio usa <code>info</code> para lo normal, <code>aviso</code> para los 4xx (el cliente se equivocó) y <code>error</code> para los 5xx (falló el servicio). Los niveles permiten guardar menos de lo rutinario y buscar rápido lo grave.</li><li><b><code>servicio</code></b> y <b><code>version</code></b>: quién lo escribió. Con un canario corriendo, saber si el error es de la 1.4.0 o de la 1.5.0 es la mitad del diagnóstico.</li><li><b><code>ruta</code></b>: la plantilla de la ruta, <code>/api/v1/pedidos/{id}</code>, no <code>/api/v1/pedidos/59521</code>, para poder agrupar.</li><li><b><code>traceId</code></b> y <b><code>spanId</code></b>: el hilo que une esta línea con la traza y con lo que pasó en los otros servicios.</li></ul><p>Que el <code>traceId</code> aparezca en cada línea no es un adorno. Es el mismo que viaja en la cabecera <code>X-Trace-Id</code> de la respuesta y en el cuerpo de los errores, como piden los lineamientos de <a href="https://aaramirez.github.io/backend/14-lineamientos.html" target="_blank" rel="noopener">Backend y APIs, cap. 14</a>. Allá tenía 16 caracteres; aquí tiene 32, porque es el <b>trace-id</b> de la norma W3C que se verá en la sección de trazas. Cuando Renata dicta el código que le mostró la app, Gonzalo pega ese valor en el buscador de logs y aparecen todas las líneas de esa compra, de todos los servicios.</p><p><b>A dónde van los logs.</b> El servicio no abre archivos: escribe en la salida estándar, como recomienda «The Twelve-Factor App». En Kubernetes, un <b>recolector</b> (<i>log collector</i>) en cada nodo, como Fluent Bit, Vector o el colector de OpenTelemetry, lee la salida de cada contenedor, le agrega el pod y el espacio de nombres <code>tienda</code> y la manda a un almacén que la indexa: Grafana Loki, Elasticsearch u OpenSearch, o el de un proveedor de nube (ejemplos del mercado).</p><p>Tres reglas que se aprenden después de algún susto:</p><ol class="steps"><li><span><b>Nunca datos sensibles.</b> Ni contraseñas, ni tokens, ni números de tarjeta, ni el cuerpo completo de la petición. El log del servicio guarda la ruta y el estado, no lo que compró Renata. Un log se copia a muchos lugares y vive mucho tiempo.</span></li><li><span><b>El volumen cuesta.</b> Guardar cada línea de cada petición durante un año es caro. Lo común es guardar todo unos días, y por más tiempo solo lo que vale (los errores, las auditorías).</span></li><li><span><b>Un evento, una línea.</b> Una traza de pila de 40 líneas partida en 40 eventos no se puede buscar. Va dentro de un campo del mismo JSON.</span></li></ol></div></section>
+<section><h2>Métricas: contadores, medidores e histogramas; Prometheus</h2><div class="prose"><p>Un log por petición sirve para investigar un caso. Para saber cómo va el servicio ahora mismo, contar líneas de log es lento y caro. Una <b>métrica</b> guarda solo números que se van actualizando en memoria y que alguien lee cada tanto. Cuesta lo mismo atender diez peticiones que diez millones: el número solo crece.</p><p><b>Prometheus</b> es el sistema de métricas abierto más usado en el mundo de los contenedores. Su desarrollo empezó en SoundCloud en 2012 y en 2016 se unió a la Cloud Native Computing Foundation (CNCF) como su segundo proyecto, después de Kubernetes. Su modelo tiene tres ideas:</p><ul><li><b>Series de tiempo con etiquetas.</b> Cada métrica tiene un nombre y <b>etiquetas</b> (<i>labels</i>), pares clave-valor que la parten en series: <code>http_peticiones_total{estado="404"}</code> es una serie distinta de <code>http_peticiones_total{estado="200"}</code>.</li><li><b>Raspado</b> (<i>scraping</i>, modelo <i>pull</i>). El servicio no manda sus números a ningún lado: los expone en una ruta HTTP, <code>/metrics</code>, y Prometheus pasa a buscarlos cada tantos segundos. Si un servicio no responde, Prometheus lo nota: la serie <code>up</code> de ese objetivo vale 0.</li><li><b>PromQL</b>, el lenguaje para preguntar: tasas, sumas por etiqueta, cuantiles.</li></ul><p>El formato de <code>/metrics</code> es texto plano. Esta es la respuesta real del servicio después de una sola petición, la del pedido 99999 que no existe (recortada):</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln"># HELP http_peticiones_total Peticiones HTTP atendidas, por método, ruta y estado.</span>
+<span class="ln"># TYPE http_peticiones_total counter</span>
+<span class="ln">http_peticiones_total{metodo="GET",ruta="/api/v1/pedidos/{id}",estado="404"} 1</span>
+<span class="ln"># TYPE http_peticion_duracion_segundos histogram</span>
+<span class="ln">http_peticion_duracion_segundos_bucket{metodo="GET",ruta="/api/v1/pedidos/{id}",le="0.005"} 0</span>
+<span class="ln">http_peticion_duracion_segundos_bucket{metodo="GET",ruta="/api/v1/pedidos/{id}",le="0.01"} 1</span>
+<span class="ln">http_peticion_duracion_segundos_bucket{metodo="GET",ruta="/api/v1/pedidos/{id}",le="+Inf"} 1</span>
+<span class="ln">http_peticion_duracion_segundos_sum{metodo="GET",ruta="/api/v1/pedidos/{id}"} 0.007916</span>
+<span class="ln">http_peticion_duracion_segundos_count{metodo="GET",ruta="/api/v1/pedidos/{id}"} 1</span>
+<span class="ln"># TYPE http_peticiones_en_curso gauge</span>
+<span class="ln">http_peticiones_en_curso 1</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Ahí aparecen los tipos de métrica que importan:</p><ul><li>Un <b>contador</b> (<i>counter</i>) solo sube (o vuelve a cero si el proceso reinicia). <code>http_peticiones_total</code> y <code>pedidos_creados_total</code> son contadores. Su valor absoluto dice poco; lo útil es cuánto sube por segundo, que en PromQL es <code>rate(http_peticiones_total[5m])</code>.</li><li>Un <b>medidor</b> (<i>gauge</i>) sube y baja: la memoria en uso, las réplicas listas, las peticiones que se atienden ahora. <code>http_peticiones_en_curso</code> vale 1 en la salida de arriba porque la única petición en curso era la misma que pedía <code>/metrics</code>.</li><li>Un <b>histograma</b> (<i>histogram</i>) reparte las observaciones en <b>cubos</b> (<i>buckets</i>) con un límite superior, <code>le</code> (<i>less or equal</i>, menor o igual): cuántas peticiones tardaron 5 ms o menos, cuántas 10 ms o menos, y así. Los cubos son acumulados, por eso el último, <code>+Inf</code>, es el total. Con <code>_sum</code> y <code>_count</code> se saca el promedio.</li><li>Un cuarto tipo, el <b>resumen</b> (<i>summary</i>), calcula los cuantiles dentro del servicio, pero los cuantiles de tres réplicas no se pueden promediar; los cubos de un histograma sí se suman. Para la latencia de un servicio con réplicas se usa histograma.</li></ul></div><figure class="fig fig-comparacion" id="09-diagrama-2"><div class="lienzo"><svg viewBox="0 0 900 340" style="min-width:720px" role="img" aria-label="Contador, medidor e histograma. A la izquierda, un contador: una escalera que solo sube, http_peticiones_total, con la pendiente marcada como la tasa por segundo que calcula rate, y una caída a cero cuando el proceso reinicia. En el centro, un medidor que sube y baja, http_peticiones_en_curso. A la derecha, un histograma: los cubos de 5 milisegundos a 5 segundos como columnas acumuladas, con los límites 0,25 y 0,5 segundos resaltados y una línea punteada en 300 milisegundos, el objetivo del servicio, que cae entre los dos: el histograma no sabe cuántas peticiones quedaron por debajo de 300 milisegundos exactos.">
+<defs>
+<marker id="m09d2-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker>
+</defs>
+
+<rect x="14" y="14" width="280" height="312" rx="10" class="caja"/>
+<text x="30" y="40" class="t t-b">Contador (counter)</text>
+<text x="30" y="58" class="t t-xs t-mono t-m">http_peticiones_total</text>
+<path d="M40 250H270M40 250V80" class="ln"/>
+<path d="M40 240H60V228H80V212H100V200H120V178H140V160H160V150H170V246H190V232H210V214H230V196H250V180H268" class="ln s-red" style="stroke-width:2.5"/>
+<path d="M80 212L150 155" class="ln ln-d" style="stroke:var(--warm)"/>
+<text x="96" y="146" class="t t-xs" style="fill:var(--warm)">rate(): la pendiente</text>
+<text x="176" y="270" class="t t-xs t-m" text-anchor="middle">reinicio: vuelve a 0</text>
+<path d="M170 262V252" class="ln" marker-end="url(#m09d2-a)"/>
+<text x="30" y="296" class="t t-s">Solo sube. Se lee como</text>
+<text x="30" y="313" class="t t-s">peticiones por segundo.</text>
+
+<rect x="310" y="14" width="260" height="312" rx="10" class="caja"/>
+<text x="326" y="40" class="t t-b">Medidor (gauge)</text>
+<text x="326" y="58" class="t t-xs t-mono t-m">http_peticiones_en_curso</text>
+<path d="M336 250H550M336 250V80" class="ln"/>
+<path d="M336 230L360 200L384 214L408 150L432 176L456 120L480 196L504 222L528 168L548 184" class="ln s-tra" style="stroke-width:2.5"/>
+<text x="326" y="296" class="t t-s">Sube y baja: lo que hay</text>
+<text x="326" y="313" class="t t-s">ahora (memoria, réplicas).</text>
+
+<rect x="586" y="14" width="300" height="312" rx="10" class="caja"/>
+<text x="602" y="40" class="t t-b">Histograma (histogram)</text>
+<text x="602" y="58" class="t t-xs t-mono t-m">http_peticion_duracion_segundos</text>
+<path d="M606 250H876" class="ln"/>
+
+<rect x="610" y="240" width="18" height="10" class="c-apl"/>
+<rect x="632" y="226" width="18" height="24" class="c-apl"/>
+<rect x="654" y="196" width="18" height="54" class="c-apl"/>
+<rect x="676" y="160" width="18" height="90" class="c-apl"/>
+<rect x="698" y="128" width="18" height="122" class="c-apl"/>
+<rect x="720" y="104" width="18" height="146" class="c-apl" style="stroke-width:2.5"/>
+<rect x="742" y="92" width="18" height="158" class="c-apl" style="stroke-width:2.5"/>
+<rect x="764" y="88" width="18" height="162" class="c-apl"/>
+<rect x="786" y="86" width="18" height="164" class="c-apl"/>
+<rect x="808" y="85" width="18" height="165" class="c-apl"/>
+<rect x="842" y="84" width="22" height="166" class="c-apl"/>
+<text x="729" y="266" class="t t-xs" text-anchor="middle">0,25</text>
+<text x="751" y="280" class="t t-xs" text-anchor="middle">0,5 s</text>
+<text x="619" y="266" class="t t-xs t-m" text-anchor="middle">5ms</text>
+<text x="853" y="266" class="t t-xs t-m" text-anchor="middle">+Inf</text>
+<line x1="740" y1="74" x2="740" y2="250" style="stroke:var(--warm);stroke-width:2;stroke-dasharray:5 4"/>
+<text x="744" y="72" class="t t-xs t-b" style="fill:var(--warm)">300 ms</text>
+<text x="602" y="296" class="t t-s">Cubos acumulados (le). 300 ms</text>
+<text x="602" y="313" class="t t-s">cae entre dos: solo se estima.</text>
+</svg></div><figcaption><b>Contador, medidor e histograma.</b> Tres paneles. A la izquierda, un contador: una escalera que solo sube (<code>http_peticiones_total</code>), con la pendiente marcada como la tasa por segundo que calcula <code>rate()</code>, y una caída a cero cuando el proceso reinicia. En el centro, un medidor que sube y baja (<code>http_peticiones_en_curso</code>). A la derecha, un histograma: los cubos de 5 ms a 5 s como columnas acumuladas, con los límites 0,25 s y 0,5 s resaltados y una línea punteada en 300 ms, el objetivo del servicio, que cae entre los dos: el histograma no sabe cuántas peticiones quedaron por debajo de 300 ms exactos.</figcaption></figure><div class="prose"><p><b>El cuantil que se adivina.</b> De un histograma no sale el tiempo exacto de cada petición, solo en qué cubo cayó. Para estimar el <b>percentil 99</b> (<i>p99</i>, el tiempo por debajo del cual queda el 99 % de las peticiones), <code>histogram_quantile()</code> busca el cubo donde cae el 99 % y supone que dentro del cubo las peticiones se reparten parejas. Esa suposición puede engañar. En la máquina donde se escribió el curso, con <code>RETRASO_MS=280</code> todas las peticiones tardaron entre 288 y 292 ms según el log. Prometheus, con los cubos del servicio, estimó un p99 de 497,5 ms: todas caen en el cubo de 0,25 a 0,5 s y la interpolación las imagina repartidas hasta medio segundo. La lección práctica: los cubos se eligen pensando en los objetivos. Si el objetivo es 300 ms, conviene un cubo con <code>le="0.3"</code>; el capítulo 10 mide ese objetivo desde los logs, donde la duración es exacta.</p><p><b>La cardinalidad.</b> Cada combinación de etiquetas es una serie que Prometheus guarda aparte. Si la ruta llevara el número de pedido, habría una serie por pedido, millones con el tiempo, y Prometheus se ahogaría. Por eso el servicio reemplaza los números por <code>{id}</code> antes de medir. La regla: nunca uses como etiqueta algo que no tiene un conjunto pequeño de valores (identificadores de pedido o de cliente, correos, el traceId). Eso va en los logs y en las trazas.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Los logs y las métricas del servicio de pedidos</h3></div><p>Vas a seguir una petición por su <code>traceId</code>, generar tráfico y leer las métricas. Necesitas <code>pedidos-devops</code> y Node 22.18 o más nuevo. Desde <code>pedidos-devops</code>, en una terminal:</p><div class="cmds"><div class="cmd-panel" data-so="win mac linux"><div class="cmd-l"><code>npm start</code><button type="button" class="copiar">Copiar</button></div></div></div><p>En otra terminal, desde la misma carpeta:</p><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>curl.exe -i -H "traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01" http://127.0.0.1:8000/api/v1/pedidos/99999</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap09_observabilidad/carga.mjs 600</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap09_observabilidad/metricas.mjs</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>curl -i -H "traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01" http://127.0.0.1:8000/api/v1/pedidos/99999</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap09_observabilidad/carga.mjs 600</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap09_observabilidad/metricas.mjs</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps"><li><span>Compara las cabeceras <code>X-Trace-Id</code> y <code>traceparent</code> de la respuesta con la línea de log que apareció en la primera terminal.</span></li><li><span>Detén el servicio con Ctrl+C y arráncalo lento y con fallas:</span></li></ol><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>$env:RETRASO_MS="280"; $env:FALLAR="10"; npm start</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>RETRASO_MS=280 FALLAR=10 npm start</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps" start="3" style="counter-reset:st 2"><li><span>Repite las dos últimas líneas (la carga tarda unos segundos más).</span></li></ol><p><b>Qué observar:</b> la respuesta es un 404 con <code>X-Trace-Id: 4bf92f3577b34da6a3ce929d0e0e4736</code>, el mismo trace-id que mandaste, y un <code>traceparent</code> nuevo con otro tramo en el tercer campo; la línea de log tiene <code>"nivel":"aviso"</code>, ese <code>traceId</code> y ese <code>spanId</code>. La carga imprime <code>200=400 201=100 404=100</code>, siempre igual porque la mezcla es fija, y el resumen, 0 errores 5xx y un p99 de pocos milisegundos. Con el servicio lento aparecen unos 60 errores 503 (cambia en cada corrida) y el p99 estimado sube a unos 498 ms, aunque en el log ninguna petición pasa de 300 ms: el cuantil adivinado. Al terminar, cierra esa terminal o corre <code>Remove-Item Env:RETRASO_MS, Env:FALLAR</code> en PowerShell.</p></div><div class="prose"><p>Prometheus guarda las series en disco 15 días por omisión; para años de historia se le agrega Thanos o Grafana Mimir, o se usa un servicio administrado (ejemplos del mercado). La carpeta del capítulo trae <code>prometheus/prometheus.yml</code>, que raspa el servicio cada 5 segundos, y <code>prometheus/alertas.yml</code>, con las reglas de la última sección.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Prometheus de verdad, raspando tu servicio (opcional)</h3></div><p>Prometheus es un solo programa, sin cuenta ni instalación (unos 117 MB comprimido en Windows). Con el servicio corriendo (<code>npm start</code>) en otra terminal, desde la carpeta que contiene <code>pedidos-devops</code>:</p><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac">macOS</button><button type="button" role="tab" data-so="linux">Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>curl.exe -L -o prometheus.zip https://github.com/prometheus/prometheus/releases/download/v3.16.0/prometheus-3.16.0.windows-amd64.zip</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>tar -xf prometheus.zip</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>.\prometheus-3.16.0.windows-amd64\prometheus.exe --config.file=pedidos-devops\cap09_observabilidad\prometheus\prometheus.yml --web.listen-address=127.0.0.1:9090</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac"><p class="cmd-nota">macOS (Apple Silicon)</p><div class="cmd-l"><code>curl -L -o prometheus.tar.gz https://github.com/prometheus/prometheus/releases/download/v3.16.0/prometheus-3.16.0.darwin-arm64.tar.gz</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>tar -xzf prometheus.tar.gz</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>./prometheus-3.16.0.darwin-arm64/prometheus --config.file=pedidos-devops/cap09_observabilidad/prometheus/prometheus.yml --web.listen-address=127.0.0.1:9090</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="linux"><div class="cmd-l"><code>curl -L -o prometheus.tar.gz https://github.com/prometheus/prometheus/releases/download/v3.16.0/prometheus-3.16.0.linux-amd64.tar.gz</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>tar -xzf prometheus.tar.gz</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>./prometheus-3.16.0.linux-amd64/prometheus --config.file=pedidos-devops/cap09_observabilidad/prometheus/prometheus.yml --web.listen-address=127.0.0.1:9090</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps"><li><span>Abre <code>http://127.0.0.1:9090</code>, ve a «Status» y luego «Target health»: el objetivo <code>pedidos</code> debe estar en «UP».</span></li><li><span>Genera tráfico con <code>node cap09_observabilidad/carga.mjs 600</code> desde <code>pedidos-devops</code> y, en la pestaña «Query», escribe <code>sum by (estado) (rate(http_peticiones_total{ruta=~"/api/v1/.*"}[1m]))</code> y luego <code>histogram_quantile(0.99, sum by (le) (rate(http_peticion_duracion_segundos_bucket[1m])))</code>.</span></li><li><span>Mira la página «Alerts»: las tres reglas de <code>alertas.yml</code> en verde.</span></li></ol><p><b>Qué observar:</b> la primera consulta da una tasa por cada estado (200, 201 y 404), en peticiones por segundo promediadas en el último minuto; la segunda, el p99 en segundos. Con el servicio arrancado con <code>FALLAR=10</code>, aparece la serie del estado 503 y la alerta <code>PedidosConErrores</code> pasa a «Pending» (pendiente): esperará 5 minutos seguidos por encima del 5 % antes de dispararse. Se probó con la 3.16.0. <code>--web.listen-address</code> hace que solo tu máquina abra la interfaz. Ctrl+C lo detiene; luego borra la carpeta <code>data</code> que creó.</p></div></section>
+<section><h2>Trazas distribuidas: tramos (<i>spans</i>) y contexto propagado</h2><div class="prose"><p>Volvamos a la compra de Renata. Pedidos respondió en 10 ms, según su log. Pagos dice que respondió en menos de un segundo. ¿Dónde se fue el tiempo? Mirar los logs de cada servicio por separado y alinearlos por la hora es posible, pero lento. Una <b>traza distribuida</b> (<i>distributed trace</i>) los alinea sola.</p><p>Una traza se arma con <b>tramos</b> (<i>spans</i>). Un tramo es una operación con nombre, inicio y duración: «pedidos atendió <code>POST /api/v1/pedidos</code> y tardó 10 ms». Cada tramo tiene su identificador, el <b>span-id</b>, y sabe quién es su <b>padre</b>, el tramo que lo provocó. Todos los tramos de una misma petición comparten el <b>trace-id</b>. Con eso se arma un árbol: la compra en la raíz, y debajo, lo que pidió a cada servicio.</p></div><div class="analogia"><b>Imagínalo así</b><p>Una traza es como la guía de una encomienda con varias escalas. Lleva un número de guía que no cambia en todo el viaje (el trace-id) y, en cada oficina por donde pasa, se le pega una etiqueta con la hora de llegada, la de salida y la oficina anterior (el tramo con su padre). Al final, con las etiquetas en orden, se ve en qué oficina se quedó tres días.</p></div><div class="prose"><p>Para que el trace-id llegue a todos lados, cada servicio lo pasa al siguiente en cada llamada: es el <b>contexto propagado</b> (<i>context propagation</i>). Durante años cada herramienta usó sus propias cabeceras, y dos herramientas distintas no se entendían. Desde el 23 de noviembre de 2021 hay una Recomendación del W3C, <b>Trace Context</b>, que fija la cabecera HTTP <code>traceparent</code>:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01</span>
+<span class="ln">│  │                                │                └ banderas: 01 = muestreado</span>
+<span class="ln">│  │                                └ parent-id: el tramo que llama (16 hex)</span>
+<span class="ln">│  └ trace-id: el de toda la traza (32 hex)</span>
+<span class="ln">└ versión: 00</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Son cuatro campos en hexadecimal y en minúsculas. La versión es <code>00</code> (la <code>ff</code> está prohibida). El trace-id tiene 16 bytes y el <b>parent-id</b>, 8; ninguno puede ser todo ceros, y si la cabecera no cumple el formato, quien la recibe la ignora y empieza una traza nueva. La bandera <b>muestreado</b> (<i>sampled</i>), el último bit, dice que quien llamó está registrando la traza. Una segunda cabecera, <code>tracestate</code>, lleva datos propios de cada herramienta de trazas, en pares clave-valor.</p><p>Lo que hace cada servicio al recibir una petición es siempre lo mismo: lee <code>traceparent</code>, conserva el trace-id, crea un span-id nuevo para su tramo, anota como padre el parent-id que llegó y, si llama a otro servicio, le manda un <code>traceparent</code> con su propio span-id como parent-id. El servicio de pedidos lo hace así (en <code>servicio/servidor.mjs</code>):</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">const m = /^00-([0-9a-f]{32})-([0-9a-f]{16})-([0-9a-f]{2})$/.exec(req.headers.traceparent ?? "");</span>
+<span class="ln">const traceId = m &amp;&amp; !/^0+$/.test(m[1]) ? m[1] : randomBytes(16).toString("hex");</span>
+<span class="ln">const spanId = randomBytes(8).toString("hex");</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div></div><figure class="fig fig-flujo" id="09-diagrama-3"><div class="lienzo"><svg viewBox="0 0 900 490" style="min-width:740px" role="img" aria-label="El traceparent viaja con la compra. Cinco participantes con sus líneas de vida: la app, pedidos en el puerto 8000, inventario en el 8202, pagos en el 8201 y Pasarela Ejemplo. 1: la app crea el tramo raíz comprar y manda POST /api/v1/pedidos con traceparent 00-cd6f…-a1b2…-01. 2: pedidos responde 201 en 10 milisegundos. 3: la app manda POST /reservas a inventario con el mismo traceparent. 4: inventario responde 201 en 42 milisegundos. 5: la app manda POST /cobros a pagos. 6: pagos llama a la pasarela con traceparent 00-cd6f…-c4d1…-01, con su propio tramo como padre. 7: la pasarela responde después de 851 milisegundos, en naranja. 8: pagos responde 201 en 890 milisegundos. Abajo: el trace-id se conserva en toda la compra; el parent-id cambia en cada salto.">
+<defs>
+<marker id="m09d3-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker>
+<marker id="m09d3-p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-apl"/></marker>
+<marker id="m09d3-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker>
+</defs>
+<rect x="30" y="14" width="120" height="44" rx="8" class="caja"/><text x="90" y="34" class="t t-b" text-anchor="middle">app</text><text x="90" y="50" class="t t-xs t-m" text-anchor="middle">tramo raíz a1b2…</text>
+<rect x="200" y="14" width="120" height="44" rx="8" class="c-apl"/><text x="260" y="34" class="t t-b k-apl" text-anchor="middle">pedidos</text><text x="260" y="50" class="t t-xs k-apl" text-anchor="middle">8000</text>
+<rect x="360" y="14" width="120" height="44" rx="8" class="c-apl"/><text x="420" y="34" class="t t-b k-apl" text-anchor="middle">inventario</text><text x="420" y="50" class="t t-xs k-apl" text-anchor="middle">8202</text>
+<rect x="520" y="14" width="120" height="44" rx="8" class="c-apl"/><text x="580" y="34" class="t t-b k-apl" text-anchor="middle">pagos</text><text x="580" y="50" class="t t-xs k-apl" text-anchor="middle">8201 · tramo c4d1…</text>
+<rect x="690" y="14" width="150" height="44" rx="8" class="caja"/><text x="765" y="34" class="t t-b" text-anchor="middle">Pasarela Ejemplo</text><text x="765" y="50" class="t t-xs t-m" text-anchor="middle">simulada</text>
+<path d="M90 58V420M260 58V420M420 58V420M580 58V420M765 58V420" class="vida"/>
+
+<text x="175" y="88" class="t t-s t-mono" text-anchor="middle">① POST /api/v1/pedidos</text>
+<path d="M90 96H256" class="ln s-apl" marker-end="url(#m09d3-p)"/>
+<text x="96" y="112" class="t t-xs t-mono t-m">tp 00-cd6f…-a1b2…-01</text>
+<path d="M260 132H94" class="ln" marker-end="url(#m09d3-a)"/>
+<text x="175" y="128" class="t t-xs" text-anchor="middle">② 201 · 10 ms</text>
+
+<text x="255" y="160" class="t t-s t-mono" text-anchor="middle">③ POST /reservas (mismo tp)</text>
+<path d="M90 168H416" class="ln s-apl" marker-end="url(#m09d3-p)"/>
+<path d="M420 202H94" class="ln" marker-end="url(#m09d3-a)"/>
+<text x="255" y="198" class="t t-xs" text-anchor="middle">④ 201 · 42 ms</text>
+
+<text x="335" y="232" class="t t-s t-mono" text-anchor="middle">⑤ POST /cobros · tp 00-cd6f…-a1b2…-01</text>
+<path d="M90 240H576" class="ln s-apl" marker-end="url(#m09d3-p)"/>
+
+<text x="672" y="270" class="t t-s t-mono" text-anchor="middle">⑥ POST /v1/cobros</text>
+<path d="M580 278H761" class="ln s-apl" marker-end="url(#m09d3-p)"/>
+<text x="586" y="294" class="t t-xs t-mono" style="fill:var(--warm)">tp 00-cd6f…-c4d1…-01</text>
+<rect x="757" y="282" width="16" height="72" rx="3" style="fill:var(--warm-soft);stroke:var(--warm)"/>
+<text x="782" y="322" class="t t-s t-b" style="fill:var(--warm)">851 ms</text>
+<path d="M765 356H584" class="ln" style="stroke:var(--warm)" marker-end="url(#m09d3-w)"/>
+<text x="672" y="350" class="t t-xs" text-anchor="middle" style="fill:var(--warm)">⑦ aprobado</text>
+<path d="M580 392H94" class="ln" marker-end="url(#m09d3-a)"/>
+<text x="335" y="388" class="t t-xs" text-anchor="middle">⑧ 201 · 890 ms</text>
+
+<rect x="30" y="432" width="840" height="46" rx="8" class="d-sis"/>
+<text x="46" y="452" class="t t-s"><tspan class="t-b">trace-id</tspan> cd6f7160a2cdca3701611f66615dc556: el mismo en toda la compra.</text>
+<text x="46" y="469" class="t t-s"><tspan class="t-b">parent-id</tspan> cambia en cada salto: a1b2… (la app) hacia los tres servicios, c4d1… (pagos) hacia la pasarela.</text>
+</svg></div><figcaption><b>El traceparent viaja con la compra.</b> Cinco participantes con sus líneas de vida: la app, pedidos (8000), inventario (8202), pagos (8201) y Pasarela Ejemplo. ① La app crea el tramo raíz «comprar» y manda <code>POST /api/v1/pedidos</code> con <code>traceparent: 00-cd6f…-&lt;raíz&gt;-01</code>. ② Pedidos responde 201 en 10 ms con su propio tramo. ③ La app manda <code>POST /reservas</code> a inventario con el mismo traceparent: 42 ms. ④ La app manda <code>POST /cobros</code> a pagos. ⑤ Pagos llama a la pasarela con <code>traceparent: 00-cd6f…-&lt;tramo de pagos&gt;-01</code>. ⑥ La pasarela tarda 851 ms, en naranja. ⑦ Pagos responde 201. Abajo, la regla: el trace-id es siempre el mismo y el parent-id cambia en cada salto.</figcaption></figure><div class="prose"><p><code>compra.mjs</code> arma esta compra de verdad: levanta pedidos en el 8000 y dos vecinos simulados, inventario (8202) y pagos (8201), que llama a una Pasarela Ejemplo simulada. Como el servicio del curso no llama a nadie, el guion hace de orquestador, y el tramo de pedidos sale de su línea de log, con el mismo traceId. <code>visor.html</code> dibuja los tramos.</p><p>El dibujo clásico de una traza es la <b>cascada</b> (<i>waterfall</i>): un renglón por tramo, en orden de árbol, con una barra que empieza cuando empezó el tramo y mide lo que duró. Para encontrar al culpable no basta con la barra más larga: la raíz siempre es la más larga, porque espera a todos. Lo que cuenta es el <b>tiempo propio</b> (<i>self time</i>): lo que duró un tramo menos lo que duraron sus hijos. Pagos duró 890 ms, pero 851 fueron de su hijo, la pasarela.</p></div><figure class="fig fig-esquema" id="09-diagrama-4"><div class="lienzo"><svg viewBox="0 0 900 330" style="min-width:740px" role="img" aria-label="La cascada de la compra del pedido 60234. Un eje de tiempo de 0 a 1.023 milisegundos y cinco renglones con sangría según la profundidad: app-tienda comprar, 1.023 milisegundos de punta a punta; pedidos POST /api/v1/pedidos, 10 milisegundos al principio; inventario POST /reservas, 42 milisegundos; pagos POST /cobros, 890 milisegundos; y debajo de pagos, POST pasarela.ejemplo.com/v1/cobros, 851 milisegundos, en naranja: el tramo con más tiempo propio. Tiempo propio: la raíz 81 milisegundos, pagos 39, la pasarela 851. La barra más larga es la raíz, pero el tiempo se fue en la pasarela.">
+<text x="20" y="30" class="t t-xs t-m">TRAMO</text>
+<text x="300" y="30" class="t t-xs t-m">0 ms</text>
+<text x="580" y="30" class="t t-xs t-m" text-anchor="middle">500 ms</text>
+<text x="860" y="30" class="t t-xs t-m" text-anchor="end">1.023 ms</text>
+<path d="M300 40V250M573.5 40V250M860 40V250" class="ln ln-d" style="stroke:var(--line)"/>
+
+<g>
+<rect x="14" y="48" width="872" height="38" rx="4" class="caja" style="stroke:none"/>
+<text x="24" y="72" class="t t-s"><tspan class="t-b">app-tienda</tspan> comprar</text>
+<rect x="300" y="58" width="560" height="18" rx="3" style="fill:var(--accent)"/>
+<text x="580" y="71" class="t t-xs" text-anchor="middle" style="fill:var(--card)">1.023 ms · propio 81 ms</text>
+</g>
+<text x="40" y="112" class="t t-s"><tspan class="t-b">pedidos</tspan> POST /api/v1/pedidos</text>
+<rect x="308" y="98" width="6" height="18" rx="2" style="fill:var(--accent)"/>
+<text x="320" y="112" class="t t-xs">10 ms</text>
+<text x="40" y="152" class="t t-s"><tspan class="t-b">inventario</tspan> POST /reservas</text>
+<rect x="332" y="138" width="23" height="18" rx="2" style="fill:var(--accent)"/>
+<text x="361" y="152" class="t t-xs">42 ms</text>
+<text x="40" y="192" class="t t-s"><tspan class="t-b">pagos</tspan> POST /cobros</text>
+<rect x="372" y="178" width="487" height="18" rx="3" style="fill:var(--accent)"/>
+<text x="615" y="191" class="t t-xs" text-anchor="middle" style="fill:var(--card)">890 ms · propio 39 ms</text>
+<text x="56" y="232" class="t t-s"><tspan class="t-b">pagos</tspan> POST pasarela…/v1/cobros</text>
+<rect x="392" y="218" width="466" height="18" rx="3" style="fill:var(--warm)"/>
+<text x="625" y="231" class="t t-xs t-b" text-anchor="middle" style="fill:var(--card)">851 ms · propio 851 ms</text>
+<path d="M30 76V112H38M30 112V152H38M30 152V192H38M46 196V232H54" class="ln" style="stroke:var(--line)"/>
+<rect x="20" y="266" width="860" height="50" rx="8" class="d-sis"/>
+<text x="36" y="287" class="t t-s"><tspan class="t-b">La barra más larga es la raíz</tspan>, porque espera a todos sus hijos. El culpable es el de más</text>
+<text x="36" y="305" class="t t-s"><tspan class="t-b" style="fill:var(--warm)">tiempo propio</tspan> (duración menos la de sus hijos): la llamada de pagos a Pasarela Ejemplo.</text>
+</svg></div><figcaption><b>La cascada de la compra del pedido 60234.</b> Un eje de tiempo de 0 a 1.023 ms y cinco renglones con sangría según la profundidad: app-tienda comprar (1.023 ms, de punta a punta), pedidos <code>POST /api/v1/pedidos</code> (10 ms, al principio), inventario <code>POST /reservas</code> (42 ms), pagos <code>POST /cobros</code> (890 ms) y, debajo de pagos, <code>POST pasarela.ejemplo.com/v1/cobros</code> (851 ms), en naranja: el tramo con más tiempo propio. A la derecha de cada barra, su tiempo propio: la raíz 81 ms, pagos 39 ms, la pasarela 851 ms. Una nota: la barra más larga es la raíz, pero el tiempo se fue en la pasarela.</figcaption></figure><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Una compra con traza y su cascada</h3></div><p>Vas a correr la compra del pedido 60234 con los tres servicios y a abrir la cascada en el navegador. Si dejaste <code>npm start</code> corriendo, detenlo antes: el guion usa el puerto 8000. Desde la carpeta <code>pedidos-devops</code>:</p><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac">macOS</button><button type="button" role="tab" data-so="linux">Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>node cap09_observabilidad/compra.mjs</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>start cap09_observabilidad\visor.html</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap09_observabilidad/compra.mjs 40</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac"><div class="cmd-l"><code>node cap09_observabilidad/compra.mjs</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>open cap09_observabilidad/visor.html</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap09_observabilidad/compra.mjs 40</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="linux"><div class="cmd-l"><code>node cap09_observabilidad/compra.mjs</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>xdg-open cap09_observabilidad/visor.html</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap09_observabilidad/compra.mjs 40</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps"><li><span>En la terminal, compara el <code>traceId</code> de la compra con el de la línea de log de pedidos.</span></li><li><span>En el visor, toca cada renglón y mira su padre, su duración y su tiempo propio.</span></li><li><span>Después de la tercera línea (la pasarela en 40 ms), recarga el visor.</span></li></ol><p><b>Qué observar:</b> la terminal muestra la traza en texto, 5 tramos con el mismo traceId, y marca como el más lento a <code>pagos POST pasarela.ejemplo.com/v1/cobros</code>: unos 850 ms de casi un segundo. Con la pasarela en 40 ms la compra baja a unos 230 ms y el mayor tiempo propio pasa a la raíz, unos 80 ms: el tiempo entre llamadas, que no es de ningún servicio. Los milisegundos cambian en cada corrida.</p></div><div class="lab" id="09-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Sigue una petición entre servicios: abre la traza y encuentra el tramo lento</h3></div><p class="hint">Elige un caso (la compra normal, la pasarela lenta, el inventario lento o pedidos con <code>RETRASO_MS=300</code>) y mira cómo cambia la cascada. Toca cada tramo para ver su padre, su duración y su tiempo propio, y marca el que tú crees que es el culpable antes de mostrar la respuesta. Las duraciones del caso de la pasarela lenta son las de una corrida real de <code>compra.mjs</code>; las de los otros casos están simuladas con las mismas reglas.</p><style>
+[id="09-lab-1"] .o9a-fila{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}
+[id="09-lab-1"] .o9a-rot{font:700 .7rem var(--f-display);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+[id="09-lab-1"] .o9a-casc{border:1.5px solid var(--line);border-radius:8px;background:var(--card);margin-top:10px}
+[id="09-lab-1"] .o9a-eje{display:grid;grid-template-columns:minmax(0,38%) minmax(0,1fr);font:500 .72rem var(--f-mono);color:var(--muted);padding:6px 8px 2px;border-bottom:1px solid var(--line)}
+[id="09-lab-1"] .o9a-eje span:last-child{display:flex;justify-content:space-between}
+[id="09-lab-1"] button.o9a-tr{all:unset;box-sizing:border-box;display:grid;grid-template-columns:minmax(0,38%) minmax(0,1fr);align-items:center;width:100%;padding:5px 8px;border-bottom:1px solid var(--line);cursor:pointer;font:500 .8rem var(--f-body);color:var(--ink)}
+[id="09-lab-1"] button.o9a-tr:last-child{border-bottom:0}
+[id="09-lab-1"] button.o9a-tr:hover,[id="09-lab-1"] button.o9a-tr[aria-pressed="true"]{background:var(--accent-soft)}
+[id="09-lab-1"] button.o9a-tr:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+[id="09-lab-1"] .o9a-nom{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-right:6px}
+[id="09-lab-1"] .o9a-pista{position:relative;height:20px}
+[id="09-lab-1"] .o9a-barra{position:absolute;top:4px;height:12px;border-radius:3px;background:var(--accent);min-width:3px}
+[id="09-lab-1"] .o9a-barra.lenta{background:var(--warm)}
+[id="09-lab-1"] .o9a-ms{position:absolute;top:2px;font:500 .7rem var(--f-mono);color:var(--muted);white-space:nowrap}
+[id="09-lab-1"] .o9a-det{margin-top:10px;font:500 .82rem var(--f-body);line-height:1.5}
+[id="09-lab-1"] .o9a-det code{font-size:.78rem}
+[id="09-lab-1"] .readout.texto{display:block;line-height:1.55;font-family:var(--f-body)}
+</style>
+<div class="o9a-fila"><span class="o9a-rot">Caso</span><span class="btns" id="o9a-caso">
+<button type="button" data-c="pasarela" aria-pressed="true">Pasarela lenta</button>
+<button type="button" data-c="normal" aria-pressed="false">Compra normal</button>
+<button type="button" data-c="inventario" aria-pressed="false">Inventario lento</button>
+<button type="button" data-c="pedidos" aria-pressed="false">Pedidos con RETRASO_MS=300</button>
+</span></div>
+<div class="o9a-casc"><div class="o9a-eje"><span>tramo</span><span><b id="o9a-cero">0 ms</b><b id="o9a-total"></b></span></div><div id="o9a-filas" role="group" aria-label="Cascada de la traza"></div></div>
+<div class="o9a-det" id="o9a-det" aria-live="polite"></div>
+<div class="btns"><button type="button" class="primary" id="o9a-sospecho">Mi sospechoso es el tramo elegido</button><button type="button" id="o9a-mostrar">Mostrar el de más tiempo propio</button></div>
+<div class="readout texto" id="o9a-out" aria-live="polite"></div></div><div class="prose"><p><b>Muestrear.</b> Guardar cada traza completa es caro. Por eso se <b>muestrea</b> (<i>sampling</i>): en el <b>muestreo en la cabeza</b> (<i>head sampling</i>), el primer servicio decide al azar si la traza se guarda (digamos, una de cada cien) y lo avisa con la bandera de <code>traceparent</code>, para que todos los demás hagan lo mismo. En el <b>muestreo en la cola</b> (<i>tail sampling</i>), se guardan todos los tramos un rato y se decide al final, cuando ya se sabe si la traza tuvo un error o fue lenta. El segundo guarda justo las que interesan, a cambio de más infraestructura.</p><p>Las trazas se guardan y se consultan en sistemas como Jaeger, Grafana Tempo o Zipkin, o en servicios de observabilidad del mercado (Datadog, Honeycomb, New Relic, Dynatrace y los de cada nube, como ejemplos). Las trazas que cruzan colas de mensajes funcionan igual: el <code>traceparent</code> va en las cabeceras del mensaje, como cuenta <a href="https://aaramirez.github.io/backend/20-mensajeria.html" target="_blank" rel="noopener">Backend y APIs, cap. 20</a>. Qué hace difícil medir el tiempo entre máquinas distintas (los relojes no coinciden) es tema de <a href="https://aaramirez.github.io/sistemas-distribuidos/temario.html" target="_blank" rel="noopener">Sistemas distribuidos</a>.</p></div></section>
+<section><h2>OpenTelemetry: un estándar para las tres señales</h2><div class="prose"><p>El servicio del curso escribe sus logs, sus métricas y su <code>traceparent</code> a mano, en unas 60 líneas, para que se vea qué hay adentro. En un servicio real nadie hace eso: se usa una biblioteca que instrumenta el servidor HTTP, el cliente HTTP, la base de datos y la cola de mensajes. Hasta 2019 había dos proyectos abiertos que competían para hacerlo, OpenTracing y OpenCensus. Ese año se fusionaron en <b>OpenTelemetry</b> (a menudo, OTel), bajo la CNCF, que anunció su graduación el 21 de mayo de 2026.</p><p>OpenTelemetry no guarda ni muestra nada: no es una base de datos ni un panel. Define cómo se generan, se describen y se transportan los datos, para que el código se instrumente una vez y los datos puedan ir a cualquier herramienta. Sus piezas:</p><ul><li><b>La API y los SDK</b>, una por lenguaje (JavaScript, Java, Python, Go, .NET y más). La API es lo que llama el código; el SDK decide qué se muestrea y a dónde se manda. Muchos lenguajes tienen <b>instrumentación automática</b> (<i>auto-instrumentation</i>): para Node, se carga el paquete de instrumentación al arrancar y los tramos HTTP aparecen solos.</li><li><b>Las convenciones semánticas</b> (<i>semantic conventions</i>): los nombres de los atributos, iguales en todos los lenguajes. El método HTTP es <code>http.request.method</code>, el código de estado <code>http.response.status_code</code>, la plantilla de la ruta <code>http.route</code> y el nombre del servicio <code>service.name</code>. Un tramo de servidor se llama con el método y la ruta, <code>POST /api/v1/pedidos</code>, nunca con la URL con identificadores, por la misma razón de cardinalidad de las métricas. Un 5xx marca el tramo de servidor como error; un 4xx no, porque fue el cliente quien se equivocó. Los tramos que escriben <code>vecino.mjs</code> y <code>compra.mjs</code> usan esos nombres.</li><li><b>OTLP</b> (<i>OpenTelemetry Protocol</i>), el protocolo para mandar las señales, por gRPC o por HTTP.</li><li><b>El colector</b> (<i>Collector</i>), un programa aparte que recibe señales, las procesa (agrega etiquetas, muestrea, quita datos sensibles) y las exporta a uno o varios destinos. Se arma como una tubería: receptores (<i>receivers</i>), procesadores (<i>processors</i>) y exportadores (<i>exporters</i>).</li></ul></div><figure class="fig fig-arquitectura" id="09-diagrama-5"><div class="lienzo"><svg viewBox="0 0 900 400" style="min-width:740px" role="img" aria-label="Las tres señales, de los servicios a los paneles. A la izquierda, tres servicios, pedidos, inventario y pagos, cada uno con el SDK de OpenTelemetry. Al centro, el colector de OpenTelemetry con su tubería: receptores OTLP, procesadores de muestreo, etiquetas y datos sensibles, y exportadores. A la derecha, un almacén por señal: Prometheus para las métricas, Loki para los logs y Tempo o Jaeger para las trazas. Más a la derecha, Grafana consulta los tres. Abajo, una flecha aparte: Prometheus también puede raspar /metrics directo, como hace el capítulo. Cambiar de herramienta de destino es cambiar el exportador, no el código del servicio.">
+<defs>
+<marker id="m09d5-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker>
+</defs>
+<rect x="10" y="10" width="200" height="300" rx="10" class="d-oper"/>
+<text x="110" y="32" class="t t-xs k-oper" text-anchor="middle">SERVICIOS (espacio tienda)</text>
+<rect x="30" y="48" width="160" height="66" rx="8" class="c-apl"/><text x="110" y="74" class="t t-b k-apl" text-anchor="middle">pedidos</text><text x="110" y="96" class="t t-xs" text-anchor="middle">SDK de OpenTelemetry</text>
+<rect x="30" y="132" width="160" height="66" rx="8" class="c-apl"/><text x="110" y="158" class="t t-b k-apl" text-anchor="middle">inventario</text><text x="110" y="180" class="t t-xs" text-anchor="middle">SDK de OpenTelemetry</text>
+<rect x="30" y="216" width="160" height="66" rx="8" class="c-apl"/><text x="110" y="242" class="t t-b k-apl" text-anchor="middle">pagos</text><text x="110" y="264" class="t t-xs" text-anchor="middle">SDK de OpenTelemetry</text>
+<path d="M190 81L262 150M190 165H262M190 249L262 180" class="ln" marker-end="url(#m09d5-a)"/>
+<text x="226" y="128" class="t t-xs t-mono" text-anchor="middle">OTLP</text>
+<rect x="266" y="60" width="250" height="210" rx="10" class="caja" style="stroke-width:2"/>
+<text x="391" y="84" class="t t-b" text-anchor="middle">Colector de OpenTelemetry</text>
+<rect x="282" y="100" width="218" height="40" rx="6" class="c-tra"/><text x="391" y="125" class="t t-s k-tra" text-anchor="middle">receptores: OTLP (gRPC, HTTP)</text>
+<rect x="282" y="152" width="218" height="52" rx="6" class="c-tra"/><text x="391" y="173" class="t t-s k-tra" text-anchor="middle">procesadores: muestreo,</text><text x="391" y="191" class="t t-s k-tra" text-anchor="middle">etiquetas, quitar datos sensibles</text>
+<rect x="282" y="216" width="218" height="40" rx="6" class="c-tra"/><text x="391" y="241" class="t t-s k-tra" text-anchor="middle">exportadores</text>
+<path d="M500 236H560V76H596M560 156H596M560 236H596" class="ln" marker-end="url(#m09d5-a)"/>
+<rect x="600" y="52" width="150" height="50" rx="8" class="c-red"/><text x="675" y="74" class="t t-b k-red" text-anchor="middle">Tempo o Jaeger</text><text x="675" y="92" class="t t-xs" text-anchor="middle">trazas</text>
+<rect x="600" y="132" width="150" height="50" rx="8" class="c-red"/><text x="675" y="154" class="t t-b k-red" text-anchor="middle">Loki</text><text x="675" y="172" class="t t-xs" text-anchor="middle">logs</text>
+<rect x="600" y="212" width="150" height="50" rx="8" class="c-red"/><text x="675" y="234" class="t t-b k-red" text-anchor="middle">Prometheus</text><text x="675" y="252" class="t t-xs" text-anchor="middle">métricas</text>
+<path d="M750 77H790M750 157H790M750 237H790M790 77V237" class="ln"/>
+<path d="M790 157H806" class="ln" marker-end="url(#m09d5-a)"/>
+<rect x="810" y="122" width="80" height="70" rx="8" class="d-sis"/><text x="850" y="152" class="t t-b" text-anchor="middle">Grafana</text><text x="850" y="170" class="t t-xs" text-anchor="middle">paneles</text>
+<path d="M110 282V340H675V266" class="ln ln-d" marker-end="url(#m09d5-a)"/>
+<text x="392" y="334" class="t t-s" text-anchor="middle">o, sin colector: Prometheus raspa GET /metrics (así lo hace este capítulo)</text>
+<rect x="10" y="356" width="880" height="34" rx="8" class="d-sis"/>
+<text x="450" y="378" class="t t-s t-b" text-anchor="middle">Cambiar de herramienta de destino es cambiar el exportador, no el código del servicio.</text>
+</svg></div><figcaption><b>Las tres señales, de los servicios a los paneles.</b> A la izquierda, tres servicios (pedidos, inventario y pagos), cada uno con el SDK de OpenTelemetry. Al centro, el colector de OpenTelemetry con su tubería: receptores (OTLP), procesadores (muestreo, etiquetas, quitar datos sensibles) y exportadores. A la derecha, tres almacenes, uno por señal: Prometheus para las métricas, Loki para los logs y Tempo o Jaeger para las trazas. Más a la derecha, Grafana consulta los tres. Abajo, una flecha aparte: Prometheus también puede raspar <code>/metrics</code> directo, como hace el capítulo. Una nota: cambiar de herramienta de destino es cambiar el exportador, no el código del servicio.</figcaption></figure><div class="prose"><p>La ventaja de fondo es no quedar atado a un proveedor: si Tienda Ejemplo pasa de Prometheus, Loki y Tempo a un servicio administrado, cambia la configuración del colector, no el código de pedidos. OpenTelemetry soporta hoy trazas, métricas, logs y <i>baggage</i> (datos de contexto que viajan con la petición); los perfiles de rendimiento están en desarrollo.</p></div></section>
+<section><h2>Paneles con Grafana</h2><div class="prose"><p>Las métricas en una consulta de PromQL sirven para investigar. Para ver de un vistazo cómo está el servicio hace falta un <b>panel</b> (<i>dashboard</i>): una página con gráficos que se actualizan solos. <b>Grafana</b> es la herramienta abierta más usada para eso. No guarda datos: se conecta a <b>fuentes de datos</b> (<i>data sources</i>) como Prometheus, Loki, Tempo, Elasticsearch o una base SQL, y dibuja lo que consulta.</p><p>Un buen panel de servicio responde primero lo que siente el cliente y después las causas posibles. El de pedidos que arma Gonzalo tiene cuatro filas:</p><ol class="steps"><li><span><b>Tráfico:</b> peticiones por segundo por ruta (<code>sum by (ruta) (rate(http_peticiones_total[5m]))</code>).</span></li><li><span><b>Errores:</b> la fracción de 5xx, con una línea en el 0,1 % del objetivo del capítulo 10.</span></li><li><span><b>Latencia:</b> el p50, el p90 y el p99 desde el histograma, con una línea en 300 ms.</span></li><li><span><b>Saturación:</b> CPU, memoria y réplicas contra el máximo del escalado (10), y las conexiones a la base de datos.</span></li></ol><p>Son las <b>cuatro señales doradas</b> (<i>four golden signals</i>) del capítulo 6 del libro «Site Reliability Engineering» de Google: latencia, tráfico, errores y saturación. Hay otras dos recetas conocidas: <b>RED</b> (<i>rate, errors, duration</i>: tasa, errores y duración) para servicios que atienden peticiones, y <b>USE</b> (<i>utilization, saturation, errors</i>: uso, saturación y errores) para recursos como un disco o una CPU.</p></div><figure class="fig fig-esquema" id="09-diagrama-6"><div class="lienzo"><svg viewBox="0 0 900 470" style="min-width:740px" role="img" aria-label="El panel de pedidos. Una pantalla de Grafana con cuatro filas de gráficos sobre las mismas tres horas. Tráfico: una curva por ruta, con la de la lista de pedidos arriba. Errores: la fracción de 5xx casi en cero, con la línea del 0,1 por ciento y un pico a las 19:40. Latencia: p50, p90 y p99, con la línea de 300 milisegundos. Saturación: réplicas contra el máximo de 10, que se toca justo antes del pico. Arriba, los selectores de ambiente produccion y versión. Del pico se puede saltar a las trazas de ese minuto, los exemplars, y de una traza a sus logs.">
+<rect x="10" y="10" width="880" height="450" rx="10" class="caja"/>
+<rect x="10" y="10" width="880" height="40" rx="10" class="d-sis"/>
+<text x="28" y="35" class="t t-b">Grafana · pedidos</text>
+<rect x="420" y="18" width="190" height="24" rx="5" class="caja"/><text x="430" y="35" class="t t-s">ambiente: produccion ▾</text>
+<rect x="620" y="18" width="150" height="24" rx="5" class="caja"/><text x="630" y="35" class="t t-s">versión: todas ▾</text>
+<text x="872" y="35" class="t t-s t-m" text-anchor="end">últimas 3 h</text>
+
+<text x="28" y="76" class="t t-xs t-m">TRÁFICO · peticiones por segundo por ruta</text>
+<path d="M28 140H600" class="ln" style="stroke:var(--line)"/>
+<path d="M28 120C90 116 150 104 210 100S330 92 390 88S520 96 600 92" class="ln s-apl" style="stroke-width:2"/>
+<path d="M28 132C120 130 220 126 330 124S500 126 600 125" class="ln s-tra" style="stroke-width:2"/>
+<text x="610" y="92" class="t t-xs k-apl">GET /api/v1/pedidos</text>
+<text x="610" y="128" class="t t-xs k-tra">POST /api/v1/pedidos</text>
+
+<text x="28" y="170" class="t t-xs t-m">ERRORES · fracción de 5xx en /api/v1</text>
+<path d="M28 236H600" class="ln" style="stroke:var(--line)"/>
+<line x1="28" y1="226" x2="600" y2="226" style="stroke:var(--warm);stroke-dasharray:5 4"/>
+<text x="610" y="229" class="t t-xs" style="fill:var(--warm)">0,1 % (SLO, cap. 10)</text>
+<path d="M28 234H380L384 186H420L424 234H600" class="ln" style="stroke:var(--warm);stroke-width:2"/>
+<text x="402" y="180" class="t t-xs t-b" text-anchor="middle" style="fill:var(--warm)">19:40</text>
+
+<text x="28" y="266" class="t t-xs t-m">LATENCIA · p50, p90 y p99 desde el histograma</text>
+<path d="M28 336H600" class="ln" style="stroke:var(--line)"/>
+<line x1="28" y1="290" x2="600" y2="290" style="stroke:var(--warm);stroke-dasharray:5 4"/>
+<text x="610" y="293" class="t t-xs" style="fill:var(--warm)">300 ms</text>
+<path d="M28 330H600" class="ln s-red" style="stroke-width:2"/>
+<path d="M28 322C140 320 260 318 380 316L400 306L420 316H600" class="ln s-red" style="stroke-width:2;opacity:.75"/>
+<path d="M28 308C140 304 260 306 380 302L400 284L420 302H600" class="ln s-red" style="stroke-width:2;opacity:.5"/>
+<text x="610" y="333" class="t t-xs k-red">p50</text><text x="610" y="319" class="t t-xs k-red">p90</text><text x="610" y="305" class="t t-xs k-red">p99</text>
+
+<text x="28" y="366" class="t t-xs t-m">SATURACIÓN · réplicas listas contra el máximo del escalado</text>
+<path d="M28 436H600" class="ln" style="stroke:var(--line)"/>
+<line x1="28" y1="384" x2="600" y2="384" style="stroke:var(--warm);stroke-dasharray:5 4"/>
+<text x="610" y="387" class="t t-xs" style="fill:var(--warm)">máximo: 10</text>
+<path d="M28 426H200V416H300V400H370V384H426V400H600" class="ln s-tra" style="stroke-width:2"/>
+<text x="610" y="403" class="t t-xs k-tra">réplicas</text>
+
+<line x1="402" y1="170" x2="402" y2="440" style="stroke:var(--accent);stroke-width:1.2;stroke-dasharray:2 3"/>
+<rect x="716" y="160" width="160" height="200" rx="8" style="fill:var(--accent-soft);stroke:var(--accent)"/>
+<text x="796" y="184" class="t t-s t-b" text-anchor="middle">del pico, un clic:</text>
+<text x="728" y="210" class="t t-xs">1. las trazas de ese</text>
+<text x="728" y="226" class="t t-xs">   minuto (exemplars)</text>
+<text x="728" y="252" class="t t-xs">2. de una traza, sus</text>
+<text x="728" y="268" class="t t-xs">   logs por traceId</text>
+<text x="728" y="294" class="t t-xs">3. de los logs, el pod</text>
+<text x="728" y="310" class="t t-xs">   y la versión</text>
+<text x="796" y="342" class="t t-xs t-m" text-anchor="middle">las cuatro señales doradas</text>
+</svg></div><figcaption><b>El panel de pedidos.</b> Una pantalla de Grafana con cuatro filas de gráficos sobre las mismas tres horas. Tráfico: una curva por ruta, con la de la lista de pedidos arriba. Errores: la fracción de 5xx, casi en cero, con la línea del 0,1 % y un pico a las 19:40. Latencia: p50, p90 y p99, con la línea de 300 ms. Saturación: las réplicas listas contra el máximo de 10, que se toca justo antes del pico. Arriba, los selectores de variables (ambiente <code>produccion</code>, versión 1.4.0 o 1.5.0). Una nota: del pico se puede saltar a las trazas de ese minuto (exemplars) y de una traza a sus logs.</figcaption></figure><div class="prose"><p>Grafana permite saltar de una señal a otra: de un pico en la latencia a las trazas de ese minuto (Prometheus puede guardar, junto a un cubo del histograma, el trace-id de una petición de ejemplo, lo que se llama un <i>exemplar</i>), y de una traza a los logs con su mismo traceId. Es la promesa de la observabilidad hecha clic.</p><p>Los paneles también se tratan como código: un panel de Grafana es un documento JSON que se versiona junto al servicio y se carga con el aprovisionamiento de Grafana o con las herramientas del <a href="07-infraestructura-como-codigo.html">capítulo 7</a>. Un panel borrado por error se recupera con <code>git</code>.</p></div></section>
+<section><h2>Alertas que valen la pena: sobre síntomas, no sobre causas</h2><div class="prose"><p>Los paneles los mira alguien cuando quiere. Las <b>alertas</b> (<i>alerts</i>) buscan a alguien cuando hace falta, a cualquier hora. Y ahí está el riesgo: una alerta que suena sin motivo despierta a Gonzalo a las tres de la mañana para nada. Si eso pasa seguido, aprende a ignorarlas, y un día ignora la buena. Es la <b>fatiga de alertas</b> (<i>alert fatigue</i>).</p><p>El capítulo 6 del libro de SRE de Google propone separar dos preguntas: <b>qué está roto</b> (el síntoma) y <b>por qué</b> (la causa). Un <b>síntoma</b> es lo que siente el cliente: errores, lentitud, el servicio que no responde. Una <b>causa</b> es lo que puede estar detrás: la CPU al 95 %, un disco lleno. El libro recomienda alertar sobre todo por síntomas y usar las causas para depurar. Una CPU al 95 % que no afecta a nadie no merece despertar a nadie; un 8 % de errores, sí, tenga la causa que tenga.</p></div><div class="analogia"><b>Imagínalo así</b><p>Una alarma de humo suena por el humo, no por cada cosa que podría causar un incendio. Si sonara cada vez que alguien enciende la estufa, la desconectarías en una semana.</p></div><div class="prose"><p>Las reglas de <code>cap09_observabilidad/prometheus/alertas.yml</code> siguen esa idea. Esta es la de errores:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">- alert: PedidosConErrores</span>
+<span class="ln">  expr: pedidos:errores_5xx:fraccion5m &gt; 0.05</span>
+<span class="ln">  for: 5m</span>
+<span class="ln">  labels:</span>
+<span class="ln">    severidad: aviso</span>
+<span class="ln">  annotations:</span>
+<span class="ln">    resumen: "Más del 5 % de las peticiones a pedidos fallan con 5xx"</span>
+<span class="ln">    manual: "https://git.tienda.ejemplo.com/plataforma/pedidos/-/blob/main/docs/manual-pedidos.md#errores-5xx"</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Cada parte es una decisión:</p><ul><li><b>El umbral</b> (<code>&gt; 0.05</code>): qué tan mal tiene que estar. Muy bajo, suena con el ruido de siempre; muy alto, se pierde fallas reales.</li><li><b>La duración</b> (<code>for: 5m</code>): cuánto tiempo seguido tiene que cumplirse. Filtra los picos de un minuto, a cambio de avisar más tarde.</li><li><b>La severidad</b>: si busca a alguien ya (por teléfono o con una notificación) o si abre un ticket para el día siguiente.</li><li><b>El manual</b>: cada alerta enlaza la sección del <b>manual de respuesta</b> (<i>runbook</i>) que dice qué mirar primero. Una alerta sin una acción clara es solo ruido.</li></ul><p>Prometheus evalúa las reglas y manda las alertas activas a <b>Alertmanager</b>, un componente aparte que las agrupa (veinte alertas de la misma caída llegan como un solo aviso), las silencia durante un mantenimiento programado y las envía al canal que corresponde: correo, chat o un servicio de guardias como PagerDuty u Opsgenie (ejemplos del mercado).</p></div><div class="lab" id="09-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Ajusta el umbral de una alerta y mira cuántas falsas alarmas y cuántas fallas reales detecta</h3></div><p class="hint">Un día simulado del servicio de pedidos, minuto a minuto, con su ruido de siempre, tres picos que se arreglan solos y dos fallas reales. Mueve el umbral de la fracción de errores y la duración que exige la regla (<code>for</code>), y mira en la gráfica cuándo suena la alerta, cuántas veces suena por nada, qué fallas detecta y cuántos minutos tarda en avisar. La serie es simulada con semilla fija: siempre es el mismo día.</p><style>
+[id="09-lab-2"] .o9b-graf{border:1.5px solid var(--line);border-radius:8px;background:var(--card);padding:6px;margin-top:8px}
+[id="09-lab-2"] .o9b-graf svg{display:block;width:100%;height:auto;font-family:var(--f-display)}
+[id="09-lab-2"] .o9b-tbl{width:100%;border-collapse:collapse;font:500 .8rem var(--f-body);margin-top:8px}
+[id="09-lab-2"] .o9b-tbl th,[id="09-lab-2"] .o9b-tbl td{padding:4px 6px;border-bottom:1px solid var(--line);text-align:left}
+[id="09-lab-2"] .o9b-tabla{overflow-x:auto}
+[id="09-lab-2"] .o9b-num{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:8px;margin-top:8px}
+[id="09-lab-2"] .o9b-num div{border:1.5px solid var(--line);border-radius:8px;padding:6px 10px;background:var(--card)}
+[id="09-lab-2"] .o9b-num b{display:block;font:700 1.3rem var(--f-display)}
+[id="09-lab-2"] .o9b-num span{font:500 .75rem var(--f-body);color:var(--muted)}
+[id="09-lab-2"] .readout.texto{display:block;line-height:1.55;font-family:var(--f-body)}
+</style>
+<p class="hint">Simulado con semilla fija: 1.440 minutos de un día de pedidos con errores de fondo cerca del 0,2 %, tres picos que se arreglan solos (01:15, 09:30 y 18:45) y dos fallas reales (03:10 a 03:40 al 3 %, y 14:00 a 14:20 al 9 %). La regla mira la fracción de errores de los últimos 5 minutos, como <code>pedidos:errores_5xx:fraccion5m</code>.</p>
+<div class="ctls">
+  <label class="ctl">Umbral de la alerta <input type="range" id="o9b-umbral" min="0.5" max="10" step="0.5" value="5"><output id="o9b-umbral-o"></output></label>
+  <label class="ctl">Duración exigida (for) <input type="range" id="o9b-for" min="0" max="15" step="1" value="5"><output id="o9b-for-o"></output></label>
+</div>
+<div class="btns"><button type="button" data-u="5" data-f="5">La regla del capítulo (5 %, 5 min)</button><button type="button" data-u="1" data-f="0">Nerviosa (1 %, sin espera)</button><button type="button" data-u="2.5" data-f="10">Paciente (2,5 %, 10 min)</button></div>
+<div class="o9b-graf"><svg id="o9b-svg" viewBox="0 0 720 240" role="img" aria-label="Fracción de errores en 5 minutos durante el día, con el umbral y las alertas"></svg></div>
+<div class="o9b-num"><div><b id="o9b-falsas">0</b><span>falsas alarmas</span></div><div><b id="o9b-detect">0 de 2</b><span>fallas reales detectadas</span></div><div><b id="o9b-demora">-</b><span>demora en avisar</span></div></div>
+<div class="o9b-tabla"><table class="o9b-tbl"><thead><tr><th>Alerta</th><th>Desde</th><th>Hasta</th><th>¿Qué era?</th></tr></thead><tbody id="o9b-filas"></tbody></table></div>
+<div class="readout texto" id="o9b-out" aria-live="polite"></div></div><div class="prose"><p>La alerta de umbral fijo tiene un problema que el laboratorio deja ver: no hay un umbral que sea bueno para todo. Un 6 % de errores durante 10 minutos y un 0,5 % durante seis horas pueden dañar lo mismo a los clientes, y ninguna regla de umbral fijo atrapa bien las dos. El capítulo 10 resuelve eso con otra pregunta: no «¿cuántos errores hay?», sino «¿a qué velocidad estamos gastando lo que el objetivo de servicio nos permite fallar?».</p></div><div class="ml"><b>En la práctica</b><p><b>Lo que encontró Gonzalo en la compra de Renata.</b> Con el traceId que le pasó atención, abrió la traza de la compra del pedido 60234: pedidos, 10 ms; inventario, 42 ms; y la llamada de pagos a Pasarela Ejemplo, casi 6 segundos. No era la 1.5.0 ni nada de Tienda Ejemplo: la pasarela tuvo una hora mala. El panel de latencia de pedidos no lo mostraba, porque pedidos respondía rápido; el de pagos sí, en el p99. Gonzalo agregó al panel de la tienda una fila por cada dependencia externa, una alerta por síntoma sobre el p99 de las compras completas y, con el equipo de pagos, un tiempo de espera máximo para la pasarela con un mensaje claro para el cliente. Ninguna de esas preguntas estaba en el tablero original.</p></div></section>
+<section><h2>Lo que te llevas</h2><div class="prose"><p><b>Instrumentar desde el principio y alertar por lo que siente el usuario.</b> Monitorear responde preguntas preparadas; observar deja responder las nuevas, como por qué tardó una compra. Para eso cada servicio emite tres señales unidas por el traceId: logs estructurados en JSON, una línea por evento con su nivel, su versión y su traceId, que van a la salida estándar y de ahí a un almacén; métricas que Prometheus raspa de <code>/metrics</code>, con contadores que se leen como tasas, medidores que suben y bajan e histogramas cuyos cubos se suman entre réplicas pero solo estiman los cuantiles, sin etiquetas de muchos valores; y trazas hechas de tramos con padre, que se arman porque cada servicio propaga la cabecera <code>traceparent</code> del W3C y que se leen en cascada buscando el mayor tiempo propio. OpenTelemetry estandariza cómo se generan y se transportan las tres, con convenciones de nombres comunes y un colector que las manda a donde se quiera; Grafana las junta en paneles con las cuatro señales doradas. Y las alertas que buscan a alguien se basan en síntomas, con umbral, duración, severidad y un manual. El capítulo siguiente convierte esos síntomas en un objetivo de servicio y en un presupuesto de error que decide cuándo alertar y cuándo dejar de desplegar.</p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>¿Qué gana un log en JSON frente a una frase libre?</summary><p>Que cada dato es un campo con nombre: se puede filtrar y agrupar por nivel, versión, ruta, estado o duración sin expresiones regulares frágiles, y buscar por traceId todas las líneas de una petición.</p></details><details><summary>¿Por qué el servicio mide la ruta como <code>/api/v1/pedidos/{id}</code> y no con el número de pedido?</summary><p>Porque cada valor de una etiqueta crea una serie aparte en Prometheus; con el número habría una serie por pedido, millones con el tiempo. Los identificadores van en logs y trazas.</p></details><details><summary>¿Por qué con <code>RETRASO_MS=280</code> el p99 estimado sale cerca de 500 ms si ninguna petición pasó de 300 ms?</summary><p>Porque el histograma solo sabe que todas cayeron en el cubo de 0,25 a 0,5 s, y <code>histogram_quantile()</code> supone que se reparten parejas dentro del cubo. Hace falta un cubo en 0,3 s, o medir desde los logs.</p></details><details><summary>En <code>00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01</code>, ¿qué cambia y qué se conserva cuando pedidos llama a otro servicio?</summary><p>Se conserva el trace-id (el segundo campo); cambia el parent-id (el tercero), que pasa a ser el span-id del tramo de pedidos. La versión y las banderas se mantienen.</p></details><details><summary>En una cascada, ¿por qué no basta con buscar la barra más larga?</summary><p>Porque la raíz siempre es la más larga: espera a todos sus hijos. El culpable es el tramo con más tiempo propio, su duración menos la de sus hijos.</p></details><details><summary>¿Por qué no conviene que una CPU al 95 % despierte a alguien de madrugada?</summary><p>Porque es una causa posible, no un síntoma: si los clientes no sienten nada, no hay nada urgente que hacer. Las alertas que buscan a alguien se basan en síntomas como errores o lentitud.</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>¿Qué es gRPC y por qué OTLP lo ofrece junto a HTTP?<small>Pista: busca «gRPC HTTP/2 Protocol Buffers».</small></li><li>¿Qué son los histogramas nativos de Prometheus y en qué se diferencian de los cubos fijos?<small>Pista: busca «Prometheus native histograms».</small></li><li>¿Qué es eBPF y cómo permite instrumentar un servicio sin cambiar su código?<small>Pista: busca «eBPF observability» y «OpenTelemetry eBPF».</small></li><li>¿Qué es la observabilidad en teoría de control y qué dijo Rudolf Kálmán sobre ella?<small>Pista: busca «Kalman observability controllability».</small></li><li>¿Qué es el muestreo en la cola y por qué necesita guardar los tramos en memoria por un rato?<small>Pista: busca «OpenTelemetry tail sampling processor».</small></li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="https://www.w3.org/TR/trace-context/" target="_blank" rel="noopener">Trace Context (W3C Recommendation) <small>la norma de <code>traceparent</code> y <code>tracestate</code>, en inglés</small></a><a class="vid" href="https://opentelemetry.io/docs/what-is-opentelemetry/" target="_blank" rel="noopener">What is OpenTelemetry? <small>qué es y qué no es OpenTelemetry, en inglés</small></a><a class="vid" href="https://opentelemetry.io/docs/specs/semconv/http/http-spans/" target="_blank" rel="noopener">Semantic conventions for HTTP spans <small>los nombres de los atributos de un tramo HTTP, en inglés</small></a><a class="vid" href="https://prometheus.io/docs/concepts/metric_types/" target="_blank" rel="noopener">Prometheus: metric types <small>contadores, medidores, histogramas y resúmenes, en inglés</small></a><a class="vid" href="https://sre.google/sre-book/monitoring-distributed-systems/" target="_blank" rel="noopener">Monitoring Distributed Systems <small>las cuatro señales doradas y los síntomas frente a las causas, del libro de SRE, en inglés</small></a><a class="vid" href="https://12factor.net/logs" target="_blank" rel="noopener">The Twelve-Factor App: Logs <small>los logs como un flujo de eventos en la salida estándar, en inglés</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function(){
+  const raiz=document.querySelector('[id="09-lab-1"]');
+  const $=s=>raiz.querySelector(s);
+  // [id, padre, servicio, nombre, desde (ms), dura (ms)]
+  const CASOS={
+    pasarela:{total:1023,t:[['r',null,'app-tienda','comprar',0,1023],['e','r','pedidos','POST /api/v1/pedidos',14,10],['i','r','inventario','POST /reservas',58,42],['p','r','pagos','POST /cobros',131,890],['x','p','pagos','POST pasarela.ejemplo.com/v1/cobros',168,851]]},
+    normal:{total:226,t:[['r',null,'app-tienda','comprar',0,226],['e','r','pedidos','POST /api/v1/pedidos',20,7],['i','r','inventario','POST /reservas',79,46],['p','r','pagos','POST /cobros',133,91],['x','p','pagos','POST pasarela.ejemplo.com/v1/cobros',172,48]]},
+    inventario:{total:820,t:[['r',null,'app-tienda','comprar',0,820],['e','r','pedidos','POST /api/v1/pedidos',14,10],['i','r','inventario','POST /reservas',34,640],['p','r','pagos','POST /cobros',684,120],['x','p','pagos','POST pasarela.ejemplo.com/v1/cobros',721,80]]},
+    pedidos:{total:520,t:[['r',null,'app-tienda','comprar',0,520],['e','r','pedidos','POST /api/v1/pedidos',14,305],['i','r','inventario','POST /reservas',330,42],['p','r','pagos','POST /cobros',380,120],['x','p','pagos','POST pasarela.ejemplo.com/v1/cobros',417,80]]}
+  };
+  const EXPLICA={
+    pasarela:'La pasarela externa se llevó 851 de los 1.023 ms. Ni pedidos ni la app tienen la culpa: el siguiente paso es hablar con el equipo de pagos sobre un tiempo de espera máximo.',
+    normal:'Nada está lento: los cuatro servicios suman 144 ms. El mayor tiempo propio es el de la raíz, 82 ms entre llamadas: abrir conexiones y leer respuestas, tiempo que no pertenece a ningún servicio.',
+    inventario:'Inventario tardó 640 ms y no tiene hijos: todo es tiempo propio. Lo siguiente es mirar sus logs con este traceId (¿una consulta lenta a su base?).',
+    pedidos:'Pedidos tardó 305 ms: es RETRASO_MS=300 más sus 5 ms de siempre. En la vida real, un cambio en pedidos (la 1.5.1, por ejemplo) sería el primer sospechoso.'
+  };
+  let caso='pasarela', sel=null, filas=[];
+  const ms=x=>Math.round(x).toLocaleString('es-ES',{useGrouping:'always'})+' ms';
+  function armar(){
+    const c=CASOS[caso];
+    const ts=c.t.map(([id,padre,servicio,nombre,desde,dura])=>({id,padre,servicio,nombre,desde,dura}));
+    const prof=t=>t.padre?1+prof(ts.find(x=>x.id===t.padre)):0;
+    ts.forEach(t=>{const hs=ts.filter(h=>h.padre===t.id); t.propio=t.dura-hs.reduce((a,h)=>a+h.dura,0); t.prof=prof(t);});
+    const lento=ts.reduce((a,b)=>b.propio>a.propio?b:a);
+    return {c,ts,lento};
+  }
+  function pintar(){
+    const {c,ts}=armar(); filas=ts;
+    $('#o9a-total').textContent=ms(c.total);
+    $('#o9a-filas').innerHTML=ts.map(t=>{
+      const izq=t.desde/c.total*100, an=Math.max(.5,t.dura/c.total*100);
+      const pos=izq+an>72?'right:'+(100-izq+1)+'%':'left:'+(izq+an+1)+'%';
+      return '<button type="button" class="o9a-tr" data-id="'+t.id+'" aria-pressed="'+(sel===t.id)+'" aria-label="'+t.servicio+' '+t.nombre+', '+ms(t.dura)+'"><span class="o9a-nom" style="padding-left:'+(t.prof*12)+'px"><b>'+t.servicio+'</b> '+t.nombre+'</span><span class="o9a-pista"><span class="o9a-barra" style="left:'+izq+'%;width:'+an+'%"></span><span class="o9a-ms" style="'+pos+'">'+ms(t.dura)+'</span></span></button>';
+    }).join('');
+    detalle();
+  }
+  function detalle(){
+    const t=filas.find(x=>x.id===sel);
+    if(!t){$('#o9a-det').innerHTML='Elige un tramo de la cascada.';return;}
+    const padre=filas.find(x=>x.id===t.padre);
+    $('#o9a-det').innerHTML='<b>'+t.servicio+' · '+t.nombre+'</b><br>Padre: '+(padre?padre.servicio+' '+padre.nombre:'ninguno (es la raíz)')+'. Empieza '+ms(t.desde)+' después de la raíz y dura <b>'+ms(t.dura)+'</b>; sus hijos suman '+ms(t.dura-t.propio)+', así que su <b>tiempo propio</b> es '+ms(t.propio)+'.';
+  }
+  function marcarLento(){
+    const {lento}=armar();
+    const b=raiz.querySelector('button.o9a-tr[data-id="'+lento.id+'"] .o9a-barra'); if(b) b.classList.add('lenta');
+    return lento;
+  }
+  $('#o9a-caso').addEventListener('click',e=>{const b=e.target.closest('button'); if(!b) return; caso=b.dataset.c; sel=null; raiz.querySelectorAll('#o9a-caso button').forEach(x=>x.setAttribute('aria-pressed',x===b)); pintar(); $('#o9a-out').innerHTML='Caso nuevo: la compra tardó <b>'+ms(CASOS[caso].total)+'</b>. ¿Dónde se fue el tiempo?';});
+  $('#o9a-filas').addEventListener('click',e=>{const b=e.target.closest('button.o9a-tr'); if(!b) return; sel=b.dataset.id; raiz.querySelectorAll('button.o9a-tr').forEach(x=>x.setAttribute('aria-pressed',x===b)); detalle();});
+  $('#o9a-sospecho').addEventListener('click',()=>{
+    if(!sel){$('#o9a-out').innerHTML='Primero toca un tramo de la cascada.';return;}
+    const lento=marcarLento(); const t=filas.find(x=>x.id===sel);
+    if(t.id===lento.id) $('#o9a-out').innerHTML='<span class="ok">Correcto:</span> '+t.servicio+' '+t.nombre+' tiene el mayor tiempo propio ('+ms(t.propio)+'). '+EXPLICA[caso];
+    else if(t.prof===0) $('#o9a-out').innerHTML='<span class="warn">Es la barra más larga, pero no el culpable:</span> la raíz siempre dura lo que todos sus hijos. Su tiempo propio es '+ms(t.propio)+'; el de <b>'+lento.servicio+' '+lento.nombre+'</b> es '+ms(lento.propio)+'. '+EXPLICA[caso];
+    else $('#o9a-out').innerHTML='<span class="warn">No es ese:</span> '+t.servicio+' '+t.nombre+' tiene '+ms(t.propio)+' de tiempo propio'+(t.propio<t.dura?' (casi todo su tiempo es de sus hijos)':'')+'. El mayor es <b>'+lento.servicio+' '+lento.nombre+'</b>, con '+ms(lento.propio)+'. '+EXPLICA[caso];
+  });
+  $('#o9a-mostrar').addEventListener('click',()=>{const lento=marcarLento(); $('#o9a-out').innerHTML='El tramo con más tiempo propio es <b>'+lento.servicio+' '+lento.nombre+'</b>: '+ms(lento.propio)+' de '+ms(CASOS[caso].total)+'. '+EXPLICA[caso];});
+  pintar();
+  $('#o9a-out').innerHTML='La compra tardó <b>'+ms(CASOS[caso].total)+'</b>. Toca el tramo que crees culpable y presiona «Mi sospechoso es el tramo elegido».';
+})();
+</script>
+<script>
+(function(){
+  const raiz=document.querySelector('[id="09-lab-2"]');
+  const $=s=>raiz.querySelector(s);
+  const N=1440;
+  let s=20261127>>>0; const azar=()=>((s=(Math.imul(s,1664525)+1013904223)>>>0)/4294967296);
+  const normal=()=>Math.sqrt(-2*Math.log(azar()+1e-12))*Math.cos(2*Math.PI*azar());
+  const REALES=[{desde:190,hasta:220,f:0.03,nombre:'falla de 03:10 (3 %)'},{desde:840,hasta:860,f:0.09,nombre:'falla de 14:00 (9 %)'}];
+  const PICOS=[{desde:75,hasta:79,f:0.15},{desde:570,hasta:572,f:0.25},{desde:1125,hasta:1131,f:0.07}];
+  const minuto=[];
+  for(let i=0;i<N;i++){
+    let f=0.002*Math.exp(0.6*normal());
+    if(azar()<0.01) f+=0.01+0.02*azar();
+    for(const p of PICOS) if(i>=p.desde&&i<p.hasta) f=p.f*(0.85+0.3*azar());
+    for(const r of REALES) if(i>=r.desde&&i<r.hasta) f=r.f*(0.85+0.3*azar());
+    minuto.push(Math.min(f,1));
+  }
+  const prom5=minuto.map((_,i)=>{let a=0,n=0;for(let k=Math.max(0,i-4);k<=i;k++){a+=minuto[k];n++;}return a/n;});
+  const hora=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+  const pct=(x,d)=>(x*100).toFixed(d).replace('.',',')+' %';
+  function evaluar(u,dur){
+    const ep=[]; let racha=0, abierta=null;
+    for(let i=0;i<N;i++){
+      if(prom5[i]>u){racha++; if(racha>dur&&!abierta){abierta={desde:i,hasta:i};ep.push(abierta);} if(abierta) abierta.hasta=i;}
+      else {racha=0; abierta=null;}
+    }
+    ep.forEach(e=>{const r=REALES.find(r=>e.desde<=r.hasta+5&&e.hasta>=r.desde); e.real=r||null;});
+    return ep;
+  }
+  function pintar(){
+    const u=Number($('#o9b-umbral').value)/100, dur=Number($('#o9b-for').value);
+    $('#o9b-umbral-o').textContent=pct(u,1); $('#o9b-for-o').textContent=dur+' min';
+    const ep=evaluar(u,dur);
+    const W=720,H=240,x0=44,x1=712,y0=200,y1=12,ymax=0.12;
+    const X=i=>x0+i*(x1-x0)/(N-1), Y=f=>y0-Math.min(f,ymax)/ymax*(y0-y1);
+    let g='';
+    REALES.forEach(r=>{g+='<rect x="'+X(r.desde)+'" y="'+y1+'" width="'+(X(r.hasta)-X(r.desde))+'" height="'+(y0-y1)+'" style="fill:var(--warm-soft)"/>';});
+    [0,0.04,0.08,0.12].forEach(t=>{g+='<line x1="'+x0+'" y1="'+Y(t)+'" x2="'+x1+'" y2="'+Y(t)+'" style="stroke:var(--line);stroke-dasharray:2 4"/><text x="'+(x0-5)+'" y="'+(Y(t)+4)+'" text-anchor="end" style="fill:var(--muted);font-size:11px">'+pct(t,0)+'</text>';});
+    for(let h=0;h<=24;h+=6) g+='<text x="'+X(Math.min(h*60,N-1))+'" y="'+(y0+16)+'" text-anchor="'+(h===0?'start':h===24?'end':'middle')+'" style="fill:var(--muted);font-size:11px">'+String(h).padStart(2,'0')+':00</text>';
+    let d='M'+X(0)+' '+Y(prom5[0]); for(let i=1;i<N;i++) d+='L'+X(i).toFixed(1)+' '+Y(prom5[i]).toFixed(1);
+    g+='<path d="'+d+'" style="fill:none;stroke:var(--accent);stroke-width:1.3"/>';
+    g+='<line x1="'+x0+'" y1="'+Y(u)+'" x2="'+x1+'" y2="'+Y(u)+'" style="stroke:var(--warm);stroke-width:2;stroke-dasharray:6 4"/>';
+    ep.forEach(e=>{const col=e.real?'var(--good)':'var(--warm)'; g+='<rect x="'+X(e.desde)+'" y="'+(y0+22)+'" width="'+Math.max(4,X(e.hasta)-X(e.desde))+'" height="10" rx="2" style="fill:'+col+'"/>';});
+    g+='<text x="'+x1+'" y="'+(Y(u)-5)+'" text-anchor="end" style="fill:var(--warm);font-size:11px;font-weight:700">umbral '+pct(u,1)+'</text>';
+    $('#o9b-svg').innerHTML=g;
+    const falsas=ep.filter(e=>!e.real), detectadas=REALES.filter(r=>ep.some(e=>e.real===r));
+    const demoras=detectadas.map(r=>ep.find(e=>e.real===r).desde-r.desde);
+    $('#o9b-falsas').textContent=falsas.length;
+    $('#o9b-detect').textContent=detectadas.length+' de 2';
+    $('#o9b-demora').textContent=demoras.length?demoras.map(x=>Math.max(0,x)+' min').join(' y '):'-';
+    $('#o9b-filas').innerHTML=ep.length?ep.map((e,k)=>'<tr><td>'+(k+1)+'</td><td>'+hora(e.desde)+'</td><td>'+hora(e.hasta+1)+'</td><td>'+(e.real?'<span class="ok">'+e.real.nombre+'</span>':'<span class="warn">falsa alarma: se arreglaba sola</span>')+'</td></tr>').join(''):'<tr><td colspan="4">Ninguna alerta en todo el día.</td></tr>';
+    let m='';
+    if(falsas.length>3) m='<span class="warn">'+falsas.length+' falsas alarmas en un día:</span> en una semana, Gonzalo aprende a ignorar esta alerta. ';
+    else if(falsas.length) m='<span class="warn">'+falsas.length+' falsa'+(falsas.length>1?'s alarmas':' alarma')+'.</span> ';
+    if(detectadas.length<2) m+='<span class="warn">Se pierde '+REALES.filter(r=>!detectadas.includes(r)).map(r=>'la '+r.nombre).join(' y ')+'.</span> ';
+    if(!falsas.length&&detectadas.length===2) m+='<span class="ok">Sin falsas alarmas y con las dos fallas detectadas.</span> ';
+    m+='Subir el umbral o la duración quita falsas alarmas, pero avisa más tarde o se pierde la falla lenta del 3 %, que durante media hora deja sin servicio a 3 de cada 100 compras. Ningún umbral fijo atrapa bien las dos: es el problema que resuelven las alertas por tasa de consumo del capítulo 10.';
+    $('#o9b-out').innerHTML=m;
+  }
+  $('#o9b-umbral').addEventListener('input',pintar);
+  $('#o9b-for').addEventListener('input',pintar);
+  raiz.querySelectorAll('button[data-u]').forEach(b=>b.addEventListener('click',()=>{$('#o9b-umbral').value=b.dataset.u;$('#o9b-for').value=b.dataset.f;pintar();}));
+  pintar();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,682 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Integración continua · DevOps · DevOps</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="El camino de un cambio desde el commit hasta producción: Git, integración continua, contenedores, Kubernetes, despliegue continuo, infraestructura como código, nube, observabilidad y SRE, con artefactos firmados y verificados en el pipeline.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="integracion-continua">
+<header class="topbar"><a class="brand" href="index.html">Dev<b>Ops</b></a><span class="eyebrow">Curso visual e interactivo · Desarrollo de software</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 03 DE 12</span><h1>Integración continua</h1><p class="lede">Diego Paz ya tiene en una rama corta el filtro por canal de la versión 1.5.0, y Gonzalo Zambrano no quiere que nadie tenga que acordarse de probarlo. Este capítulo arma el pipeline que revisa solo cada cambio del servicio de pedidos: por qué conviene integrar seguido, de qué está hecho un pipeline, cómo se escribe en GitHub Actions y en GitLab CI, las compuertas de calidad que frenan el código roto, las claves pegadas y las dependencias con avisos, cómo se acorta con caché, paralelismo y matrices, y por qué el pipeline vive en el mismo repositorio que el servicio.</p></header>
+<section><h2>Integrar seguido para fallar pequeño</h2><div class="prose"><p>En el <a href="02-git.html">capítulo 2</a>, Diego Paz hizo el commit <code>feat(pedidos): filtrar la lista por canal</code> en una rama corta de <code>git.tienda.ejemplo.com/plataforma/pedidos</code> y abrió un pull request hacia <code>main</code>. Antes, lo que seguía era una espera: alguien de calidad bajaba la rama, corría las pruebas a mano cuando tenía tiempo y, si todo iba bien, el cambio entraba días después junto con otros. Gonzalo Zambrano, el ingeniero de plataforma, quiere que esa revisión ocurra sola, en minutos, en cada push.</p></div><div class="analogia"><b>Imagínalo así</b><p>Integrar seguido se parece a cuadrar la caja de una tienda cada noche en lugar de una vez al mes. Si cada noche falta un billete, se sabe de qué día es y quién atendió; si se cuadra a fin de mes y faltan cuarenta, ya nadie puede reconstruir dónde se fueron. La diferencia no es lo que cuesta contar, sino lo que cuesta encontrar el error.</p></div><div class="prose"><p>La <b>integración continua</b> (<i>continuous integration</i>, CI) es la práctica de juntar el trabajo de cada persona con la rama principal varias veces por semana o por día, y de verificar cada una de esas uniones con una revisión automática: compilar si hace falta, correr las pruebas y analizar el código. Martin Fowler publicó la descripción más citada en septiembre de 2000 y la reescribió en 2006 y en enero de 2024; ahí cuenta que la práctica nació dentro de la programación extrema (<i>Extreme Programming</i>, XP) de Kent Beck, y que a Grady Booch se le atribuye a veces el nombre por una sola frase de su libro de diseño orientado a objetos.</p><p>El problema que resuelve tiene nombre: el <b>infierno de la integración</b> (<i>integration hell</i>). Tres personas trabajan tres semanas cada una en su rama. Al final juntan todo y aparecen decenas de conflictos a la vez, pruebas que fallan por combinaciones que nadie probó y la pregunta sin respuesta de qué cambio rompió qué. Cuanto más tiempo pasa sin integrar, más crece lo desconocido. Integrar seguido no elimina los conflictos; los vuelve pequeños, de a uno y fáciles de atribuir: si el pipeline se pone rojo, el culpable es el último cambio.</p></div><figure class="fig fig-esquema" id="03-diagrama-1"><div class="lienzo"><svg viewBox="0 0 900 440" style="min-width:720px" role="img" aria-label="Integrar al final frente a integrar seguido, en tres semanas. Arriba, integrar al final: tres ramas largas salen de main al principio y vuelven todas juntas al final de la tercera semana; en el punto de encuentro, en naranja, una integración grande con muchos conflictos a la vez, donde nadie sabe qué cambio rompió qué, y días de arreglos antes de poder entregar. Abajo, integrar seguido: muchas ramas cortas de horas que vuelven a main cada día; cada vuelta pasa por el pipeline, marcado con un visto verde, y una sola, marcada en naranja, falla y se arregla enseguida porque el culpable es el último cambio. Abajo, el eje del tiempo con las tres semanas.">
+<defs>
+<marker id="m03d1-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker>
+</defs>
+<rect x="10" y="10" width="880" height="190" rx="10" class="caja"/>
+<text x="26" y="34" class="t t-b">Integrar al final</text>
+<text x="26" y="52" class="t t-xs t-m">tres ramas de tres semanas</text>
+<path d="M40 80H860" class="ln" style="stroke-width:3" marker-end="url(#m03d1-a)"/>
+<text x="44" y="72" class="t t-xs t-mono">main</text>
+<path d="M90 80C110 80 110 110 130 110H700C730 110 740 80 760 80" class="ln s-red" style="stroke-width:2"/>
+<path d="M90 80C110 80 110 140 130 140H700C730 140 740 80 760 80" class="ln s-enl" style="stroke-width:2"/>
+<path d="M90 80C110 80 110 170 130 170H700C730 170 740 80 760 80" class="ln s-fis" style="stroke-width:2"/>
+<text x="140" y="104" class="t t-xs">rama A: el filtro por canal</text>
+<text x="140" y="134" class="t t-xs">rama B: otra función</text>
+<text x="140" y="164" class="t t-xs">rama C: un arreglo</text>
+<circle cx="760" cy="80" r="15" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:2"/>
+<text x="760" y="85" class="t t-b k-warm" text-anchor="middle">!</text>
+<rect x="560" y="22" width="300" height="34" rx="6" style="fill:var(--warm-soft);stroke:var(--warm)"/>
+<text x="710" y="38" class="t t-xs t-b k-warm" text-anchor="middle">una integración grande: muchos conflictos</text>
+<text x="710" y="51" class="t t-xs k-warm" text-anchor="middle">a la vez y nadie sabe qué cambio rompió</text>
+<text x="790" y="132" class="t t-xs">días de arreglos</text>
+<text x="790" y="146" class="t t-xs">antes de entregar</text>
+<rect x="10" y="216" width="880" height="180" rx="10" class="caja"/>
+<text x="26" y="240" class="t t-b">Integrar seguido</text>
+<text x="26" y="258" class="t t-xs t-m">ramas de horas, a main cada día</text>
+<path d="M40 290H860" class="ln" style="stroke-width:3" marker-end="url(#m03d1-a)"/>
+<text x="44" y="282" class="t t-xs t-mono">main</text>
+<g class="ln s-red" style="stroke-width:2">
+<path d="M90 290C100 290 100 320 112 320H128C140 320 140 290 150 290"/>
+<path d="M165 290C175 290 175 330 187 330H203C215 330 215 290 225 290"/>
+<path d="M240 290C250 290 250 320 262 320H278C290 320 290 290 300 290"/>
+<path d="M315 290C325 290 325 330 337 330H353C365 330 365 290 375 290"/>
+<path d="M390 290C400 290 400 320 412 320H428C440 320 440 290 450 290"/>
+<path d="M465 290C475 290 475 330 487 330H503C515 330 515 290 525 290"/>
+<path d="M540 290C550 290 550 320 562 320H578C590 320 590 290 600 290"/>
+<path d="M615 290C625 290 625 330 637 330H653C665 330 665 290 675 290"/>
+<path d="M690 290C700 290 700 320 712 320H728C740 320 740 290 750 290"/>
+</g>
+<g style="fill:var(--good-soft);stroke:var(--good);stroke-width:1.5">
+<circle cx="150" cy="290" r="7"/><circle cx="225" cy="290" r="7"/><circle cx="300" cy="290" r="7"/><circle cx="375" cy="290" r="7"/>
+<circle cx="525" cy="290" r="7"/><circle cx="600" cy="290" r="7"/><circle cx="675" cy="290" r="7"/><circle cx="750" cy="290" r="7"/>
+</g>
+<g style="fill:none;stroke:var(--good);stroke-width:1.6">
+<path d="M146 290l3 3l5-6"/><path d="M221 290l3 3l5-6"/><path d="M296 290l3 3l5-6"/><path d="M371 290l3 3l5-6"/>
+<path d="M521 290l3 3l5-6"/><path d="M596 290l3 3l5-6"/><path d="M671 290l3 3l5-6"/><path d="M746 290l3 3l5-6"/>
+</g>
+<circle cx="450" cy="290" r="7" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<text x="450" y="294" class="t t-xs t-b k-warm" text-anchor="middle">✖</text>
+<path d="M450 278V262" class="ln s-warm"/>
+<text x="450" y="256" class="t t-xs k-warm" text-anchor="middle">falla y se arregla en minutos:</text>
+<text x="450" y="244" class="t t-xs k-warm" text-anchor="middle">el culpable es el último cambio</text>
+<text x="100" y="356" class="t t-xs">cada vuelta a main pasa por el pipeline</text>
+<g style="fill:var(--good-soft);stroke:var(--good);stroke-width:1.5"><circle cx="88" cy="352" r="6"/></g>
+<text x="560" y="356" class="t t-xs">los conflictos son pocos y chicos, de a uno</text>
+<text x="560" y="372" class="t t-xs t-m">y main siempre está lista para entregar</text>
+<path d="M40 418H860" class="ln" marker-end="url(#m03d1-a)"/>
+<text x="180" y="434" class="t t-xs t-m" text-anchor="middle">semana 1</text>
+<text x="450" y="434" class="t t-xs t-m" text-anchor="middle">semana 2</text>
+<text x="720" y="434" class="t t-xs t-m" text-anchor="middle">semana 3</text>
+</svg></div><figcaption><b>Integrar al final frente a integrar seguido.</b> Dos franjas sobre el mismo eje de tres semanas. Arriba, tres ramas largas salen de <code>main</code> al principio y vuelven todas juntas al final: en el punto de encuentro, en naranja, una integración grande con muchos conflictos a la vez y días de arreglos antes de entregar. Abajo, muchas ramas de horas vuelven a <code>main</code> cada día; cada vuelta pasa por el pipeline (visto verde) y la única que falla, en naranja, se arregla en minutos porque el culpable es el último cambio.</figcaption></figure><div class="prose"><p>Para que funcione hacen falta tres cosas, y ninguna es una herramienta. Primero, ramas cortas que vuelven a <code>main</code> cada día, el <b>desarrollo en el tronco</b> (<i>trunk-based development</i>) del capítulo 2; la página de capacidades de DORA cita el informe «State of DevOps» de 2015, según el cual los equipos rinden mejor cuando cada desarrollador une su trabajo al tronco al menos una vez al día. Segundo, pruebas automáticas en las que el equipo confía: qué probar y cómo está en <a href="https://aaramirez.github.io/desarrollo-de-aplicaciones/08-pruebas.html" target="_blank" rel="noopener">Ingeniería de software, cap. 8 «Pruebas»</a>, y las del backend en <a href="https://aaramirez.github.io/backend/24-pruebas-del-backend.html" target="_blank" rel="noopener">Backend y APIs, cap. 24</a>. Tercero, un acuerdo: cuando <code>main</code> se pone roja, arreglarla es lo primero, antes que cualquier función nueva. Fowler lo escribe como «arregla las compilaciones rotas de inmediato».</p><p>La herramienta que hace la revisión automática se llama <b>servidor de integración continua</b> o, más a menudo hoy, servicio de CI, y lo que corre es un <b>pipeline</b>. Jenkins, GitHub Actions, GitLab CI, CircleCI o Azure Pipelines son ejemplos del mercado. Este capítulo usa las dos que viven junto al repositorio, GitHub Actions y GitLab CI, y un ejecutor propio, solo con Node, que corre lo mismo en tu máquina.</p></div></section>
+<section><h2>Anatomía de un pipeline: disparadores, etapas, trabajos y artefactos</h2><div class="prose"><p>Un <b>pipeline</b> (<i>pipeline</i>, tubería) es la lista ordenada de verificaciones y tareas que se corre sobre un cambio, desde que llega hasta que queda empaquetado. Tiene siempre las mismas piezas, aunque cada producto las llame distinto:</p><ul><li>El <b>disparador</b> (<i>trigger</i>): el evento que lo arranca. Un push a una rama, un pull request, un horario (por ejemplo, cada noche) o un botón para correrlo a mano.</li><li>Los <b>trabajos</b> (<i>jobs</i>): grupos de pasos que corren enteros en una misma máquina. Cada trabajo empieza en una máquina limpia, el <b>runner</b> (<i>runner</i>, ejecutor), que no recuerda nada de la ejecución anterior. Eso es lo que hace al pipeline confiable: si pasa ahí, no pasa por algo que quedó instalado en la laptop de Diego.</li><li>Los <b>pasos</b> (<i>steps</i>): cada comando o acción dentro de un trabajo. Si un paso falla, el trabajo se detiene.</li><li>Las <b>etapas</b> (<i>stages</i>): grupos de trabajos que pueden correr a la vez. Una etapa espera a que termine la anterior.</li><li>Los <b>artefactos</b> (<i>artifacts</i>): lo que el pipeline produce y guarda para después, como el paquete del servicio, un informe de cobertura o el registro de las pruebas.</li><li>El <b>registro</b> (<i>log</i>): lo que imprimió cada paso, para leer por qué falló.</li></ul></div><figure class="fig fig-arquitectura" id="03-diagrama-2"><div class="lienzo"><svg viewBox="0 0 960 440" style="min-width:760px" role="img" aria-label="Anatomía de un pipeline. A la izquierda, los disparadores: un push a main, un pull request, un horario (cron) o a mano. Una flecha lleva a la ejecución del flujo de trabajo, el archivo ci.yml del mismo commit. Adentro, en la primera etapa y en paralelo, dos trabajos: revisar, en un runner con Ubuntu, con sus pasos checkout, setup-node, sintaxis, análisis, secretos y dependencias; y pruebas, en una matriz de cuatro copias (Ubuntu y Windows, Node 22.18 y 24). En la segunda etapa, el trabajo artefacto, que necesita a los dos anteriores (needs), con los pasos empaquetar, calcular el SHA-256 y subir el artefacto. A la derecha, lo que sale: el estado verde o rojo en el pull request, el registro de cada paso y el artefacto pedidos-1.5.0.tgz con su .sha256. Abajo, qué es cada pieza: disparador, trabajo, paso, runner y artefacto.">
+<defs>
+<marker id="m03d2-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker>
+</defs>
+<text x="20" y="26" class="t t-s t-b">Disparadores</text>
+<g class="t t-xs" text-anchor="middle">
+<rect x="20" y="40" width="150" height="40" rx="6" class="c-apl"/><text x="95" y="58" class="t t-s t-b k-apl">pull request</text><text x="95" y="72">a main</text>
+<rect x="20" y="92" width="150" height="40" rx="6" class="c-apl"/><text x="95" y="110" class="t t-s t-b k-apl">push</text><text x="95" y="124">a main</text>
+<rect x="20" y="144" width="150" height="40" rx="6" class="caja"/><text x="95" y="162" class="t t-s t-b">horario</text><text x="95" y="176">schedule (cron)</text>
+<rect x="20" y="196" width="150" height="40" rx="6" class="caja"/><text x="95" y="214" class="t t-s t-b">a mano</text><text x="95" y="228">workflow_dispatch</text>
+</g>
+<path d="M172 138H196" class="ln" style="stroke-width:2" marker-end="url(#m03d2-a)"/>
+<rect x="200" y="14" width="570" height="320" rx="10" class="d-sis"/>
+<text x="216" y="36" class="t t-s t-b k-sis">Una ejecución del flujo de trabajo (el pipeline)</text>
+<text x="216" y="52" class="t t-xs t-m">el ci.yml del mismo commit que se prueba</text>
+<text x="340" y="74" class="t t-xs t-b" text-anchor="middle">etapa 1, en paralelo</text>
+<text x="640" y="74" class="t t-xs t-b" text-anchor="middle">etapa 2</text>
+<rect x="222" y="84" width="236" height="122" rx="8" class="c-red"/>
+<text x="236" y="104" class="t t-s t-b k-red">Trabajo: revisar</text>
+<text x="236" y="120" class="t t-xs t-m">runner: ubuntu-latest</text>
+<g class="t t-xs t-mono">
+<text x="244" y="140">1 checkout</text><text x="350" y="140">4 análisis</text>
+<text x="244" y="158">2 setup-node</text><text x="350" y="158">5 secretos</text>
+<text x="244" y="176">3 sintaxis</text><text x="350" y="176">6 dependencias</text>
+</g>
+<text x="244" y="196" class="t t-xs t-m">cada línea es un paso (step)</text>
+<rect x="222" y="218" width="236" height="104" rx="8" class="c-enl"/>
+<text x="236" y="238" class="t t-s t-b k-enl">Trabajo: pruebas (matriz SO × Node)</text>
+<g class="t t-xs" text-anchor="middle">
+<rect x="234" y="248" width="102" height="30" rx="5" class="caja"/><text x="285" y="267">Ubuntu · 22.18</text>
+<rect x="344" y="248" width="102" height="30" rx="5" class="caja"/><text x="395" y="267">Ubuntu · 24</text>
+<rect x="234" y="284" width="102" height="30" rx="5" class="caja"/><text x="285" y="303">Windows · 22.18</text>
+<rect x="344" y="284" width="102" height="30" rx="5" class="caja"/><text x="395" y="303">Windows · 24</text>
+</g>
+<rect x="530" y="140" width="220" height="122" rx="8" class="c-fis"/>
+<text x="544" y="160" class="t t-s t-b k-fis">Trabajo: artefacto</text>
+<text x="544" y="176" class="t t-xs t-m">needs: [revisar, pruebas]</text>
+<g class="t t-xs t-mono">
+<text x="552" y="198">1 empaquetar (.tgz)</text>
+<text x="552" y="216">2 calcular el SHA-256</text>
+<text x="552" y="234">3 subir el artefacto</text>
+</g>
+<text x="552" y="252" class="t t-xs t-m">solo si la etapa 1 quedó verde</text>
+<path d="M460 145C495 145 495 190 526 190" class="ln" style="stroke-width:2" marker-end="url(#m03d2-a)"/>
+<path d="M460 270C495 270 495 215 526 215" class="ln" style="stroke-width:2" marker-end="url(#m03d2-a)"/>
+<text x="493" y="206" class="t t-xs t-m" text-anchor="middle">needs</text>
+<path d="M772 100H800" class="ln" style="stroke-width:2" marker-end="url(#m03d2-a)"/>
+<path d="M772 180H800" class="ln" style="stroke-width:2" marker-end="url(#m03d2-a)"/>
+<path d="M772 260H800" class="ln" style="stroke-width:2" marker-end="url(#m03d2-a)"/>
+<text x="804" y="26" class="t t-s t-b">Lo que sale</text>
+<g class="t t-xs">
+<rect x="804" y="76" width="146" height="50" rx="6" class="caja"/>
+<text x="814" y="96" class="t t-s t-b">Estado: <tspan style="fill:var(--good)">✔</tspan> o <tspan class="k-warm">✖</tspan></text>
+<text x="814" y="114">en el pull request</text>
+<rect x="804" y="156" width="146" height="50" rx="6" class="caja"/>
+<text x="814" y="176" class="t t-s t-b">Registro (log)</text>
+<text x="814" y="194">de cada paso</text>
+<rect x="804" y="236" width="146" height="56" rx="6" class="caja"/>
+<text x="814" y="256" class="t t-s t-b">Artefacto</text>
+<text x="814" y="272" class="t-mono">pedidos-1.5.0.tgz</text>
+<text x="814" y="286" class="t-mono">+ .sha256</text>
+</g>
+<rect x="20" y="352" width="930" height="78" rx="8" class="caja"/>
+<g class="t t-xs">
+<text x="34" y="374"><tspan class="t-b">Disparador</tspan> (trigger): el evento que arranca el pipeline.</text>
+<text x="34" y="394"><tspan class="t-b">Trabajo</tspan> (job): una lista de pasos que corre entera en una máquina.</text>
+<text x="34" y="414"><tspan class="t-b">Paso</tspan> (step): un comando (run) o una acción ya hecha (uses).</text>
+<text x="500" y="374"><tspan class="t-b">Runner</tspan>: la máquina, limpia en cada trabajo, que corre los pasos.</text>
+<text x="500" y="394"><tspan class="t-b">Etapa</tspan> (stage): trabajos que pueden ir a la vez.</text>
+<text x="500" y="414"><tspan class="t-b">Artefacto</tspan> (artifact): lo que el pipeline produce y guarda.</text>
+</g>
+</svg></div><figcaption><b>Anatomía de un pipeline.</b> A la izquierda, los disparadores: pull request, push, horario o a mano. En el centro, una ejecución del flujo de trabajo: en la etapa 1, en paralelo, el trabajo <code>revisar</code> (en un runner con Ubuntu, con sus pasos: checkout, setup-node, sintaxis, análisis, secretos y dependencias) y el trabajo <code>pruebas</code>, en una matriz de cuatro copias; en la etapa 2, el trabajo <code>artefacto</code>, que necesita a los dos (<code>needs</code>). A la derecha, lo que sale: el estado verde o rojo en el pull request, el registro de cada paso y el artefacto <code>pedidos-1.5.0.tgz</code> con su <code>.sha256</code>. Abajo, qué es cada pieza.</figcaption></figure><div class="prose"><p>El resultado más visible de un pipeline es una marca junto al commit: verde si todo pasó, roja si algo falló. Esa marca es la que mira la persona que revisa el pull request y la que puede impedir que se fusione, como se ve al final del capítulo.</p><p>Gonzalo diseñó el pipeline de <code>pedidos</code> con siete etapas, en este orden:</p><div class="tbl"><table><thead><tr><th>Etapa</th><th>Qué revisa</th><th>Con qué, en el proyecto del curso</th></tr></thead><tbody><tr><td>1. Sintaxis</td><td>Que cada archivo de JavaScript se pueda leer</td><td><code>node --check</code> sobre cada <code>.mjs</code></td></tr><tr><td>2. Análisis estático</td><td>Errores comunes sin ejecutar el código</td><td>Reglas propias: un <code>debugger</code> olvidado, una prueba con <code>.only</code></td></tr><tr><td>3. Secretos</td><td>Claves y contraseñas escritas en el código</td><td>Patrones y entropía, con lista de permitidos</td></tr><tr><td>4. Dependencias</td><td>Paquetes con avisos de seguridad conocidos</td><td><code>avisos-ejemplo.json</code> o la API pública de OSV</td></tr><tr><td>5. Pruebas</td><td>Que el servicio haga lo que debe</td><td><code>npm test</code></td></tr><tr><td>6. Cobertura</td><td>Cuánto del código ejecutan las pruebas</td><td><code>npm run cobertura</code>, con umbral de 80 % de líneas</td></tr><tr><td>7. Artefacto</td><td>Empaquetar el servicio y calcular su huella</td><td>Un <code>.tgz</code> reproducible y su SHA-256</td></tr></tbody></table></div><p>El orden tiene una razón: <b>lo barato primero</b>. Las cuatro primeras etapas tardan poco y no levantan el servicio; si Diego dejó una clave pegada, no tiene sentido esperar a las pruebas para enterarse. El artefacto va al final porque solo se empaqueta lo que pasó todo lo demás.</p><p>El <b>artefacto</b> merece una línea más. Es el paquete que se va a desplegar: <code>pedidos-1.5.0.tgz</code>, con <code>package.json</code>, el código del servicio sin sus pruebas y los datos. Junto a él va su <b>SHA-256</b>, una huella de 64 caracteres hexadecimales que cambia por completo si cambia un solo byte del paquete. La página de DORA sobre integración continua lo dice así: los paquetes que produce el pipeline deben ser la referencia que usan todos los procesos siguientes, numerados y repetibles. Por eso el ejecutor del capítulo arma el <code>.tgz</code> de forma <b>reproducible</b> (<i>reproducible build</i>): los archivos en orden alfabético, sin dueño ni fecha de modificación, y con fin de línea LF. Dos corridas sobre el mismo código dan el mismo SHA-256, en Windows, en macOS y en Linux. En el <a href="04-contenedores.html">capítulo 4</a> el artefacto será una imagen, y en el <a href="06-entrega-continua.html">capítulo 6</a> esa huella se firma y se verifica antes de promoverla.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>El pipeline del servicio en tu máquina</h3></div><p>Vas a correr las siete etapas sobre el proyecto, como lo haría el servicio de CI, y a comprobar la huella del artefacto. Necesitas Node 22.18 o más nuevo; si no tienes el proyecto <code>pedidos-devops</code> del capítulo 1, descárgalo con las tres primeras líneas.</p><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac">macOS</button><button type="button" role="tab" data-so="linux">Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>curl.exe -L -o pedidos-devops.zip https://aaramirez.github.io/devops/pedidos-devops.zip</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>tar -xf pedidos-devops.zip</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>cd pedidos-devops</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap03_integracion_continua/pipeline.mjs</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>Get-FileHash cap03_integracion_continua/dist/pedidos-1.4.0.tgz</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>Get-Content cap03_integracion_continua/dist/pedidos-1.4.0.tgz.sha256</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac"><div class="cmd-l"><code>curl -L -o pedidos-devops.zip https://aaramirez.github.io/devops/pedidos-devops.zip</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>unzip pedidos-devops.zip</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>cd pedidos-devops</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap03_integracion_continua/pipeline.mjs</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>shasum -a 256 cap03_integracion_continua/dist/pedidos-1.4.0.tgz</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>cat cap03_integracion_continua/dist/pedidos-1.4.0.tgz.sha256</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="linux"><div class="cmd-l"><code>curl -L -o pedidos-devops.zip https://aaramirez.github.io/devops/pedidos-devops.zip</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>unzip pedidos-devops.zip</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>cd pedidos-devops</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap03_integracion_continua/pipeline.mjs</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>sha256sum cap03_integracion_continua/dist/pedidos-1.4.0.tgz</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>cat cap03_integracion_continua/dist/pedidos-1.4.0.tgz.sha256</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps"><li><span>En la salida del pipeline, mira el orden de las etapas, el tiempo de cada una y cuál se lleva casi todo.</span></li><li><span>Compara el hash que calcula tu sistema con el del archivo <code>.sha256</code>.</span></li><li><span>Corre otra vez la línea del pipeline y vuelve a calcular el hash.</span></li></ol><p><b>Qué observar:</b> las siete etapas terminan con ✔ y la última línea dice «Pipeline en verde: 7 de 7 etapas.». En la máquina donde se escribió el curso, las cuatro primeras tardaron unos segundos, casi todos en la sintaxis, que lanza un <code>node --check</code> por archivo, y las pruebas se llevaron la mayor parte, porque <code>npm test</code> corre las de todos los capítulos. La cobertura de líneas del servicio es 92,23 %, sobre un umbral de 80 %. El artefacto <code>pedidos-1.4.0.tgz</code> lleva 3 archivos, y el hash de tu sistema coincide con el del <code>.sha256</code> (PowerShell lo escribe en mayúsculas). La segunda corrida da exactamente el mismo hash: el paquete es reproducible.</p></div></section>
+<section><h2>GitHub Actions y GitLab CI</h2><div class="prose"><p>Las dos plataformas más usadas para alojar repositorios traen su propio servicio de CI, y los dos se configuran con un archivo YAML dentro del repositorio.</p><p>En <b>GitHub Actions</b>, cada archivo de <code>.github/workflows/</code> es un <b>flujo de trabajo</b> (<i>workflow</i>). Este es el de <code>pedidos</code>, <code>cap03_integracion_continua/.github/workflows/ci.yml</code>, recortado; el archivo completo lleva comentarios que explican cada parte:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">name: CI</span>
+<span class="ln">on:</span>
+<span class="ln">  pull_request:</span>
+<span class="ln">    branches: [main]</span>
+<span class="ln">  push:</span>
+<span class="ln">    branches: [main]</span>
+<span class="ln">permissions:</span>
+<span class="ln">  contents: read</span>
+<span class="ln">concurrency:</span>
+<span class="ln">  group: ci-${{ github.ref }}</span>
+<span class="ln">  cancel-in-progress: ${{ github.event_name == 'pull_request' }}</span>
+<span class="ln">jobs:</span>
+<span class="ln">  revisar:</span>
+<span class="ln">    runs-on: ubuntu-latest</span>
+<span class="ln">    steps:</span>
+<span class="ln">      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1</span>
+<span class="ln">        with:</span>
+<span class="ln">          persist-credentials: false</span>
+<span class="ln">      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0</span>
+<span class="ln">        with:</span>
+<span class="ln">          node-version: 24</span>
+<span class="ln">      - run: node cap03_integracion_continua/pipeline.mjs --solo sintaxis</span>
+<span class="ln">      # … análisis, secretos y dependencias</span>
+<span class="ln">  pruebas:</span>
+<span class="ln">    runs-on: ${{ matrix.os }}</span>
+<span class="ln">    strategy:</span>
+<span class="ln">      matrix:</span>
+<span class="ln">        os: [ubuntu-latest, windows-latest]</span>
+<span class="ln">        node: ["22.18", "24"]</span>
+<span class="ln">    steps:</span>
+<span class="ln">      # … checkout y setup-node con node-version de la matriz</span>
+<span class="ln">      - run: node cap03_integracion_continua/pipeline.mjs --solo pruebas</span>
+<span class="ln">  artefacto:</span>
+<span class="ln">    needs: [revisar, pruebas]</span>
+<span class="ln">    runs-on: ubuntu-latest</span>
+<span class="ln">    steps:</span>
+<span class="ln">      # … checkout y setup-node</span>
+<span class="ln">      - run: node cap03_integracion_continua/pipeline.mjs --solo artefacto</span>
+<span class="ln">      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2</span>
+<span class="ln">        with:</span>
+<span class="ln">          name: pedidos-${{ github.sha }}</span>
+<span class="ln">          path: cap03_integracion_continua/dist/pedidos-*.tgz*</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 42 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Se lee de arriba abajo. <code>on</code> dice cuándo corre: en cada pull request hacia <code>main</code> y en cada push a <code>main</code>. <code>permissions</code> limita lo que puede hacer el token del flujo: solo leer el repositorio. <code>concurrency</code> cancela la ejecución vieja de un pull request cuando llega un push nuevo a la misma rama. En <code>jobs</code> están los tres trabajos; los dos primeros no dependen de nadie y corren a la vez, y <code>needs</code> hace que <code>artefacto</code> espere a los dos. Cada paso es un <code>run</code>, un comando, o un <code>uses</code>, una <b>acción</b> (<i>action</i>): un paso ya hecho que alguien publicó, como <code>actions/checkout</code>, que trae el código, o <code>actions/setup-node</code>, que instala Node. Las expresiones entre <code>${{</code> y <code>}}</code> se evalúan en GitHub: el nombre de la rama, la combinación de la matriz, el commit.</p><p>En el repositorio real, este archivo va en <code>.github/workflows/ci.yml</code>, en la raíz. En el proyecto del curso está dentro de la carpeta del capítulo para que no se active solo. Si tienes cuenta de GitHub y quieres verlo correr, copia la carpeta <code>.github</code> a la raíz de tu copia del proyecto y súbela a un repositorio tuyo: en los repositorios públicos, los runners estándar de GitHub son gratuitos. Es opcional; nada del curso lo necesita.</p><p>En <b>GitLab CI</b>, el pipeline vive en un solo archivo, <code>.gitlab-ci.yml</code>, en la raíz (puede traer otros con <code>include</code>). La carpeta del capítulo trae el equivalente para comparar:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">workflow:</span>
+<span class="ln">  rules:</span>
+<span class="ln">    - if: $CI_PIPELINE_SOURCE == "merge_request_event"</span>
+<span class="ln">    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH</span>
+<span class="ln">default:</span>
+<span class="ln">  image: node:24-alpine</span>
+<span class="ln">stages: [revisar, probar, empaquetar]</span>
+<span class="ln">pruebas:</span>
+<span class="ln">  stage: probar</span>
+<span class="ln">  needs: []</span>
+<span class="ln">  image: node:${NODE_VERSION}-alpine</span>
+<span class="ln">  parallel:</span>
+<span class="ln">    matrix:</span>
+<span class="ln">      - NODE_VERSION: ["22", "24"]</span>
+<span class="ln">  script:</span>
+<span class="ln">    - node cap03_integracion_continua/pipeline.mjs --solo pruebas</span>
+<span class="ln">artefacto:</span>
+<span class="ln">  stage: empaquetar</span>
+<span class="ln">  needs: [revisar, pruebas, cobertura]</span>
+<span class="ln">  script:</span>
+<span class="ln">    - node cap03_integracion_continua/pipeline.mjs --solo artefacto</span>
+<span class="ln">  artifacts:</span>
+<span class="ln">    paths: [cap03_integracion_continua/dist/]</span>
+<span class="ln">    expire_in: 30 days</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 24 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><p>La idea de fondo cambia un poco. En GitLab, las <b>etapas</b> van en fila y los trabajos de una misma etapa corren en paralelo, como dice su documentación; <code>needs</code> permite saltarse ese orden y armar un grafo, como en GitHub. Y cada trabajo corre por lo general dentro de un <b>contenedor</b> con la imagen que dice <code>image</code>, aquí la imagen oficial de Node: el entorno del trabajo queda escrito en el archivo. Los contenedores son el tema del capítulo 4; para leer este archivo no hace falta tenerlos.</p></div><figure class="fig fig-comparacion" id="03-diagrama-3"><div class="lienzo"><svg viewBox="0 0 900 450" style="min-width:720px" role="img" aria-label="GitHub Actions y GitLab CI, pieza por pieza. Una tabla de tres columnas: el concepto, cómo se escribe en GitHub Actions y cómo en GitLab CI. Dónde vive: en GitHub Actions, .github/workflows/ci.yml (uno o varios); en GitLab CI, .gitlab-ci.yml en la raíz (más include). Cuándo corre: en GitHub Actions, on: pull_request, push, schedule…; en GitLab CI, workflow: rules y rules por trabajo. Orden: en GitHub Actions, trabajos en paralelo; needs encadena; en GitLab CI, etapas en fila (stages); needs, un grafo. Pasos: en GitHub Actions, steps: run (comando) o uses (acción); en GitLab CI, script: una lista de comandos. Reutilizar: en GitHub Actions, acciones del Marketplace; en GitLab CI, include, plantillas y componentes CI/CD. Dónde corre: en GitHub Actions, runner de GitHub o uno propio; en GitLab CI, runner de GitLab o uno propio. Entorno: en GitHub Actions, runs-on: ubuntu-latest (una máquina); en GitLab CI, image: node:24-alpine (un contenedor). Matriz: en GitHub Actions, strategy.matrix: hasta 256 trabajos; en GitLab CI, parallel: matrix: hasta 200. Artefactos: en GitHub Actions, actions/upload-artifact; en GitLab CI, artifacts: paths y expire_in. Secretos: en GitHub Actions, secrets del repositorio o del ambiente; en GitLab CI, variables CI/CD protegidas y enmascaradas. Abajo, la nota: las mismas ideas con otras palabras; el pipeline del capítulo está escrito en los dos.">
+<rect x="20" y="16" width="180" height="38" rx="6" class="caja"/><text x="34" y="40" class="t t-s t-b">Concepto</text>
+<rect x="206" y="16" width="334" height="38" rx="6" class="c-red"/><text x="373" y="40" class="t t-b k-red" text-anchor="middle">GitHub Actions</text>
+<rect x="546" y="16" width="334" height="38" rx="6" class="c-enl"/><text x="713" y="40" class="t t-b k-enl" text-anchor="middle">GitLab CI</text>
+<rect x="20" y="64" width="860" height="34" rx="4" style="fill:var(--paper)"/>
+<text x="34" y="85" class="t t-s t-b">Dónde vive</text>
+<text x="216" y="85" class="t t-xs t-mono">.github/workflows/ci.yml (uno o varios)</text>
+<text x="556" y="85" class="t t-xs t-mono">.gitlab-ci.yml en la raíz (más include)</text>
+<text x="34" y="119" class="t t-s t-b">Cuándo corre</text>
+<text x="216" y="119" class="t t-xs t-mono">on: pull_request, push, schedule…</text>
+<text x="556" y="119" class="t t-xs t-mono">workflow: rules y rules por trabajo</text>
+<rect x="20" y="132" width="860" height="34" rx="4" style="fill:var(--paper)"/>
+<text x="34" y="153" class="t t-s t-b">Orden</text>
+<text x="216" y="153" class="t t-xs t-mono">trabajos en paralelo; needs encadena</text>
+<text x="556" y="153" class="t t-xs t-mono">etapas en fila (stages); needs, un grafo</text>
+<text x="34" y="187" class="t t-s t-b">Pasos</text>
+<text x="216" y="187" class="t t-xs t-mono">steps: run (comando) o uses (acción)</text>
+<text x="556" y="187" class="t t-xs t-mono">script: una lista de comandos</text>
+<rect x="20" y="200" width="860" height="34" rx="4" style="fill:var(--paper)"/>
+<text x="34" y="221" class="t t-s t-b">Reutilizar</text>
+<text x="216" y="221" class="t t-xs t-mono">acciones del Marketplace</text>
+<text x="556" y="221" class="t t-xs t-mono">include, plantillas y componentes CI/CD</text>
+<text x="34" y="255" class="t t-s t-b">Dónde corre</text>
+<text x="216" y="255" class="t t-xs t-mono">runner de GitHub o uno propio</text>
+<text x="556" y="255" class="t t-xs t-mono">runner de GitLab o uno propio</text>
+<rect x="20" y="268" width="860" height="34" rx="4" style="fill:var(--paper)"/>
+<text x="34" y="289" class="t t-s t-b">Entorno</text>
+<text x="216" y="289" class="t t-xs t-mono">runs-on: ubuntu-latest (una máquina)</text>
+<text x="556" y="289" class="t t-xs t-mono">image: node:24-alpine (un contenedor)</text>
+<text x="34" y="323" class="t t-s t-b">Matriz</text>
+<text x="216" y="323" class="t t-xs t-mono">strategy.matrix: hasta 256 trabajos</text>
+<text x="556" y="323" class="t t-xs t-mono">parallel: matrix: hasta 200</text>
+<rect x="20" y="336" width="860" height="34" rx="4" style="fill:var(--paper)"/>
+<text x="34" y="357" class="t t-s t-b">Artefactos</text>
+<text x="216" y="357" class="t t-xs t-mono">actions/upload-artifact</text>
+<text x="556" y="357" class="t t-xs t-mono">artifacts: paths y expire_in</text>
+<text x="34" y="391" class="t t-s t-b">Secretos</text>
+<text x="216" y="391" class="t t-xs t-mono">secrets del repositorio o del ambiente</text>
+<text x="556" y="391" class="t t-xs t-mono">variables CI/CD protegidas y enmascaradas</text>
+<text x="450" y="430" class="t t-s t-m" text-anchor="middle">Las mismas ideas con otras palabras: el pipeline del capítulo está escrito en los dos.</text>
+</svg></div><figcaption><b>GitHub Actions y GitLab CI, pieza por pieza.</b> Una tabla con diez filas: dónde vive el archivo, cuándo corre, cómo se ordenan los trabajos, cómo se escriben los pasos, cómo se reutiliza lo hecho, dónde corre, el entorno, la matriz (hasta 256 trabajos en GitHub y 200 en GitLab), los artefactos y los secretos. Abajo, la nota: las mismas ideas con otras palabras.</figcaption></figure><div class="prose"><p>Las dos piezas de afuera que este pipeline no tiene, y un servicio real casi siempre sí, son la caché de dependencias y los secretos. Se ven más adelante.</p></div></section>
+<section><h2><i>Quality gates</i>: pruebas, cobertura, análisis estático, dependencias vulnerables y detección de secretos</h2><div class="prose"><p>Una <b>compuerta de calidad</b> (<i>quality gate</i>) es un conjunto de condiciones que un cambio debe cumplir para avanzar: si una falla, el cambio se detiene ahí. En la práctica, es la lista de verificaciones del pipeline que el repositorio exige en verde antes de fusionar. Cada condición tiene un umbral, y elegir esos umbrales es una decisión del equipo, no de la herramienta.</p></div><figure class="fig fig-flujo" id="03-diagrama-4"><div class="lienzo"><svg viewBox="0 0 960 380" style="min-width:760px" role="img" aria-label="La compuerta de calidad del servicio de pedidos. El pull request de Diego, feat(pedidos): filtrar la lista por canal, pasa por siete puertas en fila, cada una con su criterio: sintaxis, con node --check y cero errores; análisis estático, sin debugger ni pruebas con only; secretos, ninguna clave en el código; dependencias, sin avisos de severidad alta; pruebas, ninguna falla; cobertura, al menos 80 por ciento de las líneas; y artefacto, versión SemVer y su SHA-256. Por encima, una llave: la compuerta de calidad son todas juntas, las verificaciones requeridas. La versión con la clave de la pasarela se detiene en la tercera puerta, en naranja, y vuelve a Diego, que corrige y hace push otra vez. Si las siete quedan en verde, el botón de fusionar se habilita y el cambio llega a main.">
+<defs>
+<marker id="m03d4-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker>
+<marker id="m03d4-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-warm"/></marker>
+</defs>
+<path d="M160 36V28H822V36" class="ln" style="stroke:var(--accent);stroke-width:1.6"/>
+<text x="491" y="20" class="t t-s t-b" text-anchor="middle" style="fill:var(--accent)">La compuerta de calidad: todas las verificaciones requeridas, en verde</text>
+<rect x="14" y="110" width="132" height="100" rx="8" class="c-apl"/>
+<text x="80" y="134" class="t t-s t-b k-apl" text-anchor="middle">Pull request</text>
+<text x="80" y="152" class="t t-xs" text-anchor="middle">de Diego</text>
+<text x="80" y="172" class="t t-xs t-mono" text-anchor="middle">feat(pedidos):</text>
+<text x="80" y="186" class="t t-xs t-mono" text-anchor="middle">filtrar la lista</text>
+<text x="80" y="200" class="t t-xs t-mono" text-anchor="middle">por canal</text>
+<path d="M146 160H836" class="ln" style="stroke-width:3"/>
+<g text-anchor="middle">
+<rect x="160" y="48" width="84" height="76" rx="6" class="c-red"/><text x="202" y="76" class="t t-s t-b k-red">1</text><text x="202" y="96" class="t t-xs t-b">Sintaxis</text>
+<rect x="258" y="48" width="84" height="76" rx="6" class="c-red"/><text x="300" y="76" class="t t-s t-b k-red">2</text><text x="300" y="96" class="t t-xs t-b">Análisis</text>
+<rect x="356" y="48" width="84" height="76" rx="6" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:2"/><text x="398" y="76" class="t t-s t-b k-warm">3 ✖</text><text x="398" y="96" class="t t-xs t-b">Secretos</text>
+<rect x="454" y="48" width="84" height="76" rx="6" class="c-red"/><text x="496" y="76" class="t t-s t-b k-red">4</text><text x="496" y="96" class="t t-xs t-b">Dependencias</text>
+<rect x="552" y="48" width="84" height="76" rx="6" class="c-red"/><text x="594" y="76" class="t t-s t-b k-red">5</text><text x="594" y="96" class="t t-xs t-b">Pruebas</text>
+<rect x="650" y="48" width="84" height="76" rx="6" class="c-red"/><text x="692" y="76" class="t t-s t-b k-red">6</text><text x="692" y="96" class="t t-xs t-b">Cobertura</text>
+<rect x="748" y="48" width="84" height="76" rx="6" class="c-red"/><text x="790" y="76" class="t t-s t-b k-red">7</text><text x="790" y="96" class="t t-xs t-b">Artefacto</text>
+</g>
+<g class="t t-xs" text-anchor="middle">
+<rect x="160" y="196" width="84" height="44" rx="5" class="caja"/><text x="202" y="214" class="t-mono">node --check</text><text x="202" y="230">0 errores</text>
+<rect x="258" y="196" width="84" height="44" rx="5" class="caja"/><text x="300" y="214">sin debugger</text><text x="300" y="230">ni .only</text>
+<rect x="356" y="196" width="84" height="44" rx="5" class="caja"/><text x="398" y="214">0 claves</text><text x="398" y="230">en el código</text>
+<rect x="454" y="196" width="84" height="44" rx="5" class="caja"/><text x="496" y="214">sin avisos</text><text x="496" y="230">altos</text>
+<rect x="552" y="196" width="84" height="44" rx="5" class="caja"/><text x="594" y="214">0 fallan</text><text x="594" y="230">de las pruebas</text>
+<rect x="650" y="196" width="84" height="44" rx="5" class="caja"/><text x="692" y="214">≥ 80 %</text><text x="692" y="230">de las líneas</text>
+<rect x="748" y="196" width="84" height="44" rx="5" class="caja"/><text x="790" y="214">SemVer</text><text x="790" y="230">y su SHA-256</text>
+</g>
+<g style="fill:var(--card);stroke:var(--muted);stroke-width:1.2">
+<circle cx="202" cy="160" r="9"/><circle cx="300" cy="160" r="9"/><circle cx="496" cy="160" r="9"/><circle cx="594" cy="160" r="9"/><circle cx="692" cy="160" r="9"/><circle cx="790" cy="160" r="9"/>
+</g>
+<circle cx="398" cy="160" r="11" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:2"/>
+<text x="398" y="164" class="t t-xs t-b k-warm" text-anchor="middle">✖</text>
+<path d="M836 160H850" class="ln" style="stroke-width:3" marker-end="url(#m03d4-a)"/>
+<rect x="854" y="110" width="96" height="100" rx="8" style="fill:var(--good-soft);stroke:var(--good);stroke-width:1.5"/>
+<text x="902" y="138" class="t t-s t-b" text-anchor="middle" style="fill:var(--good)">✔ Fusionar</text>
+<text x="902" y="158" class="t t-xs" text-anchor="middle">el botón se</text>
+<text x="902" y="172" class="t t-xs" text-anchor="middle">habilita y el</text>
+<text x="902" y="186" class="t t-xs" text-anchor="middle">cambio llega</text>
+<text x="902" y="200" class="t t-xs t-mono" text-anchor="middle">a main</text>
+<path d="M398 172V300H86V218" class="ln s-warm" style="stroke-width:2" marker-end="url(#m03d4-r)"/>
+<rect x="150" y="278" width="232" height="44" rx="6" style="fill:var(--warm-soft);stroke:var(--warm)"/>
+<text x="266" y="296" class="t t-xs t-b k-warm" text-anchor="middle">la clave de la pasarela se detiene aquí:</text>
+<text x="266" y="312" class="t t-xs k-warm" text-anchor="middle">Diego la borra y hace push otra vez</text>
+<text x="620" y="290" class="t t-xs t-m" text-anchor="middle">lo barato y rápido primero (1 a 4), las pruebas después (5 y 6)</text>
+<text x="620" y="306" class="t t-xs t-m" text-anchor="middle">y el artefacto solo si todo lo anterior pasó (7)</text>
+<text x="480" y="356" class="t t-s t-m" text-anchor="middle">Una puerta roja basta para que el pull request no se pueda fusionar.</text>
+</svg></div><figcaption><b>La compuerta de calidad del servicio de pedidos.</b> El pull request de Diego pasa por siete puertas en fila, cada una con su criterio: sintaxis (<code>node --check</code>, 0 errores), análisis (sin <code>debugger</code> ni <code>.only</code>), secretos (0 claves en el código), dependencias (sin avisos altos), pruebas (0 fallan), cobertura (al menos 80 % de las líneas) y artefacto (SemVer y su SHA-256). La versión con la clave de la pasarela se detiene en la tercera, en naranja, y vuelve a Diego. Con las siete en verde, el botón de fusionar se habilita.</figcaption></figure><div class="prose"><p><b>Pruebas.</b> La compuerta más obvia: todas pasan o el cambio no sigue. Tiene una trampa que se ve enseguida: una prueba marcada como saltada no falla.</p><p><b>Cobertura.</b> La <b>cobertura de código</b> (<i>code coverage</i>) es la fracción del código que las pruebas ejecutaron: por líneas, por ramas de cada <code>if</code> o por funciones. El script <code>cobertura</code> del proyecto usa la medición que trae Node (<code>--experimental-test-coverage</code>) y falla si las líneas cubiertas de <code>servicio/</code> bajan de 80 % (<code>--test-coverage-lines=80</code>). La cobertura dice qué código no se probó nunca; no dice que el código probado esté bien, porque una prueba puede ejecutar una línea sin comprobar nada. Por eso sirve como piso, no como meta: un umbral de 100 % empuja a escribir pruebas vacías para llegar al número. Y tiene un punto ciego que conviene conocer: un archivo que ninguna prueba importa no aparece en el informe de Node, así que no baja el porcentaje.</p><p><b>Análisis estático.</b> El <b>análisis estático</b> (<i>static analysis</i>) revisa el código sin ejecutarlo. Lo hacen los <b>linters</b> como ESLint, que encuentran errores probables y estilo inconsistente, y herramientas más grandes como SonarQube o CodeQL, que buscan también fallas de seguridad (ejemplos del mercado). El ejecutor del capítulo trae solo dos reglas, para no necesitar <code>npm install</code>: un <code>debugger</code> olvidado y una prueba marcada con <code>.only</code>, que en marcos como Mocha o Jest hace que corra solo esa y las demás queden en silencio.</p><p><b>Secretos.</b> Un <b>secreto</b> (<i>secret</i>) es cualquier dato que da acceso: una contraseña, una clave de API, un token, una clave privada. Una vez que llega a un commit, queda en la historia de Git aunque se borre en el commit siguiente, y cualquiera con una copia del repositorio la tiene. Por eso la regla es doble: el detector frena el cambio, y una clave que llegó a un commit se <b>revoca</b> y se cambia por otra, aunque el commit nunca se haya fusionado. Los detectores combinan patrones de formatos conocidos (cada proveedor tiene el suyo) con la <b>entropía</b>, una medida de cuán desordenado es un texto: <code>secreto-de-ejemplo</code> tiene poca; una clave generada al azar, mucha. gitleaks, TruffleHog y el escaneo de secretos de GitHub son ejemplos del mercado. El del capítulo busca las claves de la Pasarela Ejemplo (<code>pe_live_</code> y <code>pe_test_</code> seguidas de letras y números), los encabezados de claves privadas y las asignaciones a variables con nombre de secreto y valor de alta entropía. Nunca imprime el secreto completo, solo el principio, y acepta una lista de permitidos revisada por una persona, porque todo detector tiene falsos positivos.</p><p><b>Dependencias vulnerables.</b> Un <b>aviso de seguridad</b> (<i>security advisory</i>) dice que una versión de un paquete tiene una falla conocida, desde qué versión y en cuál se corrigió, con un identificador como <code>GHSA-r5fr-rjxr-66jc</code> y a veces un <b>CVE</b> (<i>Common Vulnerabilities and Exposures</i>, el catálogo público de vulnerabilidades). La base abierta <b>OSV</b> (<i>Open Source Vulnerabilities</i>) junta los avisos de muchos ecosistemas y tiene una API pública sin cuenta. Herramientas como <code>npm audit</code>, Dependabot u OSV-Scanner los cruzan con las dependencias del proyecto (ejemplos del mercado). El servicio de pedidos no tiene dependencias, así que esta compuerta pasa sola; los cambios de práctica le agregan <b>lodash</b>, una biblioteca muy usada, para verla trabajar. Cómo se ataca una cadena de suministro está en <a href="https://aaramirez.github.io/seguridad-informatica/temario.html" target="_blank" rel="noopener">Seguridad informática</a> (cap. 11).</p><p>Con los avisos aparece un fenómeno que sorprende la primera vez: un pipeline que ayer estaba verde hoy se pone rojo sin que nadie toque el código, porque se publicó un aviso nuevo. La versión 4.17.21 de lodash fue durante años «la versión sin avisos»; en la copia de OSV del 5 de diciembre de 2026 que trae el capítulo tiene dos, uno de severidad alta publicado en abril de 2026 y otro de severidad media, de enero de 2026. Por eso muchos equipos corren también el análisis de dependencias cada noche, con un disparador por horario, y no solo en cada cambio.</p><p>Para ver cada compuerta en acción, <code>romper.mjs</code> copia el proyecto a una carpeta temporal, le aplica una versión del cambio 1.5.0 de Diego y corre el pipeline sobre la copia. Hay una versión buena y una que rompe cada etapa: un paréntesis sin cerrar, un <code>debugger</code>, una clave de la pasarela, lodash 4.17.21, el filtro al revés, siete pruebas saltadas y la versión «1.5». El proyecto original no se toca.</p></div><div class="lab" id="03-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Un pipeline que falla y se arregla: mira cada etapa, lee el registro y corrige el cambio hasta que quede verde</h3></div><p class="hint">El primer push de Diego trae cuatro problemas. Corre el pipeline, mira en qué etapa se detiene y qué dice el registro, corrige lo que falló y vuelve a hacer push hasta que las siete etapas queden en verde. Marca o desmarca los problemas para armar otro cambio, y compara detenerse en la primera etapa roja con correrlas todas.</p><style>
+[id="03-lab-1"] .m03a-rot{font:700 .7rem var(--f-display);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+[id="03-lab-1"] .m03a-defs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:4px 14px;font:500 .84rem var(--f-display)}
+[id="03-lab-1"] .m03a-defs label{display:flex;gap:6px;align-items:flex-start;cursor:pointer}
+[id="03-lab-1"] .m03a-defs input{margin-top:3px;accent-color:var(--warm)}
+[id="03-lab-1"] .m03a-tubo{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+@media (max-width:560px){[id="03-lab-1"] .m03a-tubo{grid-template-columns:repeat(4,minmax(0,1fr))}}
+[id="03-lab-1"] .m03a-et{border:1.5px solid var(--line);border-radius:8px;padding:6px 4px;text-align:center;font:600 .72rem/1.25 var(--f-display);background:var(--paper);min-width:0;overflow-wrap:anywhere}
+[id="03-lab-1"] .m03a-et b{display:block;font-size:1.05rem;line-height:1.2}
+[id="03-lab-1"] .m03a-et.ok{border-color:var(--good);background:var(--good-soft);color:var(--good)}
+[id="03-lab-1"] .m03a-et.mal{border-color:var(--warm);background:var(--warm-soft);color:var(--warm)}
+[id="03-lab-1"] .m03a-et.corre{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
+[id="03-lab-1"] .m03a-et.salta{opacity:.55;border-style:dashed}
+[id="03-lab-1"] .m03a-log{font:500 .74rem/1.5 var(--f-mono);background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:0;max-height:15rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+[id="03-lab-1"] .m03a-log .m03a-r{color:var(--warm)}
+[id="03-lab-1"] .m03a-log .m03a-v{color:var(--good)}
+[id="03-lab-1"] .m03a-log .m03a-g{color:var(--muted)}
+[id="03-lab-1"] .readout.texto{display:block;line-height:1.55;font-family:var(--f-body)}
+</style>
+<p class="hint">Simulado con las mismas reglas y los mismos mensajes de <code>cap03_integracion_continua/pipeline.mjs</code>. Los tiempos de cada etapa son los que midió <code>romper.mjs</code> en la máquina donde se escribió el curso; en un servicio de CI se suma el arranque de cada máquina.</p>
+<div class="m03a-rot">Lo que trae el cambio 1.5.0 de Diego</div>
+<div class="m03a-defs" id="m03a-defs">
+  <label><input type="checkbox" data-d="sintaxis"><span>Falta cerrar un paréntesis en <code>canal.mjs</code></span></label>
+  <label><input type="checkbox" data-d="analisis" checked><span>Quedó un <code>debugger</code> de la depuración</span></label>
+  <label><input type="checkbox" data-d="secretos" checked><span>Una clave de la pasarela pegada en el código</span></label>
+  <label><input type="checkbox" data-d="dependencias"><span>Agregó lodash 4.17.21 al <code>package.json</code></span></label>
+  <label><input type="checkbox" data-d="pruebas" checked><span>El filtro devuelve lo contrario (<code>!==</code>)</span></label>
+  <label><input type="checkbox" data-d="cobertura" checked><span>Saltó siete pruebas del servicio</span></label>
+  <label><input type="checkbox" data-d="artefacto"><span>Escribió la versión «1.5»</span></label>
+</div>
+<div class="btns" id="m03a-modo"><button type="button" data-m="pronto" aria-pressed="true">Detenerse en la primera etapa roja</button><button type="button" data-m="todas" aria-pressed="false">Correr todas las etapas (--todas)</button></div>
+<div class="btns"><button type="button" class="primary" id="m03a-push">Hacer push y correr el pipeline</button><button type="button" id="m03a-arreglar">Corregir lo que falló</button><button type="button" id="m03a-reset">Empezar de nuevo</button></div>
+<div class="m03a-tubo" id="m03a-tubo" aria-label="Las siete etapas del pipeline"></div>
+<pre class="m03a-log" id="m03a-log" aria-label="Registro del pipeline"></pre>
+<div class="readout texto" id="m03a-out" aria-live="polite"></div></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Romper el pipeline a propósito y arreglarlo</h3></div><p>Vas a aplicar el cambio con la clave de la pasarela pegada, leer el registro, arreglar la copia y volver a correr el pipeline. Después vas a subir el umbral de cobertura. Desde la carpeta <code>pedidos-devops</code>:</p><div class="cmds"><div class="cmd-panel" data-so="win mac linux"><div class="cmd-l"><code>node cap03_integracion_continua/romper.mjs</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap03_integracion_continua/romper.mjs secretos</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps"><li><span>Abre el archivo que indica la salida (la copia de <code>servicio/canal.mjs</code>, en la carpeta temporal <code>pedidos-ci/secretos</code>), borra las dos líneas de <code>CLAVE_PASARELA</code> y guarda.</span></li><li><span>Copia y corre la línea que empieza con <code>node cap03_integracion_continua/pipeline.mjs --raiz</code>, tal como la imprimió <code>romper.mjs</code>.</span></li><li><span>Ahora sube el umbral de cobertura del proyecto real:</span></li></ol><div class="cmds"><div class="cmd-panel" data-so="win mac linux"><div class="cmd-l"><code>node cap03_integracion_continua/pipeline.mjs --solo cobertura --umbral 95</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap03_integracion_continua/romper.mjs cobertura</code><button type="button" class="copiar">Copiar</button></div></div></div><p><b>Qué observar:</b> la primera línea lista los nueve cambios. Con <code>secretos</code>, las etapas 1 y 2 pasan y la 3 se pone roja con <code>servicio/canal.mjs:4  clave-pasarela: pe_test_00…</code>: el registro muestra solo el principio de la clave. Las etapas 4 a 7 dicen «no corrió». Después de borrar la clave, el pipeline de la copia queda en verde, con la versión 1.5.0 y 13 pruebas (las 9 del servicio y las 4 del filtro). Con <code>--umbral 95</code>, la cobertura del servicio (92,23 %) no llega y la etapa sale con código 1. Con <code>cobertura</code>, las pruebas pasan («13 pruebas, 6 pasan, 0 fallan, 7 saltadas») y es la cobertura la que frena el cambio: 74,84 %, con la lista de las líneas que quedaron sin ejecutar.</p></div><div class="lab" id="03-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Ajusta el umbral de cobertura y las reglas del <i>quality gate</i>, y mira qué cambios pasan</h3></div><p class="hint">Las nueve versiones del cambio 1.5.0 que arma <code>romper.mjs</code>, con las cifras que midió el pipeline. Mueve el umbral de cobertura, elige desde qué severidad un aviso detiene el cambio y decide si un secreto o un hallazgo del análisis detienen o solo avisan. Mira cuántos cambios pasan, cuáles con problemas se cuelan y cuáles sanos quedan frenados.</p><style>
+[id="03-lab-2"] .m03b-fila{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}
+[id="03-lab-2"] .m03b-rot{font:700 .7rem var(--f-display);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+[id="03-lab-2"] .m03b-graf{border:1.5px solid var(--line);border-radius:8px;background:var(--card);padding:6px}
+[id="03-lab-2"] .m03b-graf svg{display:block;width:100%;height:auto;font-family:var(--f-display)}
+[id="03-lab-2"] .m03b-tabla{overflow-x:auto}
+[id="03-lab-2"] .m03b-tbl{width:100%;border-collapse:collapse;font:500 .8rem var(--f-body)}
+[id="03-lab-2"] .m03b-tbl th,[id="03-lab-2"] .m03b-tbl td{padding:5px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+[id="03-lab-2"] .m03b-tbl td.p{color:var(--good);font-weight:700;white-space:nowrap}
+[id="03-lab-2"] .m03b-tbl td.f{color:var(--warm);font-weight:700;white-space:nowrap}
+[id="03-lab-2"] .m03b-tbl .s{font:600 .72rem var(--f-display);color:var(--muted)}
+[id="03-lab-2"] .m03b-tbl tr.malo td:first-child{box-shadow:inset 3px 0 0 var(--warm)}
+[id="03-lab-2"] .m03b-tbl tr.sano td:first-child{box-shadow:inset 3px 0 0 var(--good)}
+[id="03-lab-2"] .readout.texto{display:block;line-height:1.55;font-family:var(--f-body)}
+</style>
+<p class="hint"><code>compuerta.mjs</code> tiene las mismas cifras y las mismas reglas. La raya de color a la izquierda de cada fila dice si el cambio es sano (verde) o trae un problema (naranja): eso lo sabe una persona, no la compuerta.</p>
+<div class="ctls">
+  <div class="ctl"><label for="m03b-umbral">Cobertura mínima de líneas</label><output id="m03b-uv">80 %</output><input type="range" id="m03b-umbral" min="50" max="100" step="1" value="80"></div>
+</div>
+<div class="m03b-fila"><span class="m03b-rot">Un aviso de seguridad detiene desde</span><span class="btns" id="m03b-sev"><button type="button" data-s="nunca" aria-pressed="false">Nunca</button><button type="button" data-s="critica" aria-pressed="false">Crítica</button><button type="button" data-s="alta" aria-pressed="true">Alta</button><button type="button" data-s="media" aria-pressed="false">Media</button></span></div>
+<div class="m03b-fila"><span class="m03b-rot">Un secreto en el código</span><span class="btns" id="m03b-sec"><button type="button" data-v="bloquear" aria-pressed="true">Detiene</button><button type="button" data-v="avisar" aria-pressed="false">Solo avisa</button></span></div>
+<div class="m03b-fila"><span class="m03b-rot">Un hallazgo del análisis estático</span><span class="btns" id="m03b-ana"><button type="button" data-v="bloquear" aria-pressed="true">Detiene</button><button type="button" data-v="avisar" aria-pressed="false">Solo avisa</button></span></div>
+<div class="m03b-graf"><svg id="m03b-svg" viewBox="0 0 400 200" role="img" aria-label="Cobertura de líneas de cada versión del cambio contra el umbral"></svg></div>
+<div class="m03b-tabla"><table class="m03b-tbl"><thead><tr><th>Cambio</th><th>Compuerta</th><th>Por qué</th></tr></thead><tbody id="m03b-filas"></tbody></table></div>
+<div class="readout texto" id="m03b-out" aria-live="polite"></div></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Los avisos de una dependencia, en vivo</h3></div><p>Vas a cruzar lodash con la base pública de OSV, sin cuenta, y a comparar con la copia de ejemplo del capítulo. Desde la carpeta <code>pedidos-devops</code>, con conexión a internet:</p><div class="cmds"><div class="cmd-panel" data-so="win mac linux"><div class="cmd-l"><code>node cap03_integracion_continua/romper.mjs dependencias --solo dependencias --osv</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap03_integracion_continua/romper.mjs dependencias --solo dependencias</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap03_integracion_continua/romper.mjs dependencias-media --solo dependencias --bloquear-desde media</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps"><li><span>Abre en el navegador <code>https://osv.dev/list?q=lodash&amp;ecosystem=npm</code> y busca los identificadores que imprimió la primera línea.</span></li><li><span>En la copia de la segunda o la tercera línea, cambia lodash a <code>4.18.1</code> en <code>package.json</code> y vuelve a correr el pipeline con <code>--raiz</code>, <code>--solo dependencias</code> y <code>--osv</code>.</span></li></ol><p><b>Qué observar:</b> el 5 de diciembre de 2026, la consulta a OSV y la copia de ejemplo coincidían: lodash 4.17.21 tiene <code>GHSA-r5fr-rjxr-66jc</code> (alta, corregido en 4.18.0) y <code>GHSA-xxjr-mmjv-4gpg</code> (media, corregido en 4.17.23), y la etapa se pone roja por el alto. Si hoy aparecen más, se publicaron después: la base cambia todos los días. La tercera línea muestra que lodash 4.18.0 tiene un solo aviso medio, que no detiene con la regla por omisión y sí con <code>--bloquear-desde media</code>. Con 4.18.1, la consulta responde «1 dependencia, 0 avisos». Sin internet, <code>--osv</code> avisa que no pudo consultar y usa la copia de ejemplo.</p></div></section>
+<section><h2>Pipelines rápidos: caché, paralelismo y matrices</h2><div class="prose"><p>Un pipeline lento cambia la conducta del equipo: si tarda una hora, nadie espera el resultado, se apilan cambios sin verificar y se vuelve a integrar en lotes. La programación extrema puso la vara en diez minutos, y Fowler escribe que para la mayoría de los proyectos esa guía sigue siendo razonable. Hay cuatro técnicas para bajar el tiempo.</p><p><b>Paralelismo.</b> Los trabajos que no dependen entre sí corren a la vez, cada uno en su runner. En <code>ci.yml</code>, <code>revisar</code> y <code>pruebas</code> arrancan juntos y <code>artefacto</code> espera a los dos. El tiempo total pasa de ser la suma de todo a ser el trabajo más largo, más el artefacto. Tiene un costo: cada trabajo paga de nuevo el arranque de su máquina, traer el código e instalar Node. Un trabajo de dos segundos en paralelo puede costar más de lo que ahorra.</p><p><b>Caché.</b> Instalar las dependencias suele ser lo más lento del principio. Una <b>caché</b> (<i>cache</i>) guarda la carpeta descargada al final de un trabajo y la restaura al principio del siguiente. La <b>clave de caché</b> (<i>cache key</i>) suele ser el hash del archivo de bloqueo, <code>package-lock.json</code>: si no cambió, las dependencias son las mismas y se reusa la carpeta; si cambió, se descargan de nuevo. En GitHub Actions lo hace <code>actions/cache</code> o la opción <code>cache</code> de <code>setup-node</code>; en GitLab, la palabra <code>cache</code>. El proyecto del curso no tiene dependencias, así que <code>ci.yml</code> la apaga (<code>package-manager-cache: false</code>). Una caché no es un artefacto: puede desaparecer en cualquier momento y el pipeline tiene que funcionar sin ella.</p><p><b>Matrices.</b> Una <b>matriz</b> (<i>matrix</i>) corre el mismo trabajo con combinaciones de valores. La de <code>pedidos</code> prueba en Ubuntu y en Windows, con Node 22.18 (la mínima que pide el proyecto) y 24: cuatro trabajos a la vez desde una sola definición. Así se encuentra el error que solo aparece en Windows sin que nadie lo pruebe a mano. La documentación de GitHub pone un máximo de 256 trabajos por matriz en cada ejecución; la de GitLab, 200 combinaciones.</p><p><b>Fallar pronto.</b> El orden de las etapas, lo barato primero, ya es una forma. <code>fail-fast</code> cancela el resto de una matriz cuando una combinación falla, y <code>concurrency</code> cancela la ejecución vieja de una rama cuando llega un push nuevo, que la vuelve inútil. Y una más, que no es técnica sino de diseño: el ejecutor del capítulo corre las pruebas dos veces, una en la etapa de pruebas y otra al medir la cobertura. Es más claro para aprender, pero un pipeline real las correría una sola vez, midiendo la cobertura en la misma pasada.</p></div><figure class="fig fig-comparacion" id="03-diagrama-5"><div class="lienzo"><svg viewBox="0 0 940 460" style="min-width:740px" role="img" aria-label="Cuatro formas de acortar un pipeline, dibujadas como barras de tiempo, ilustrativas y sin escala. Primera, en fila: sintaxis, análisis, secretos, dependencias, pruebas, cobertura y artefacto, una detrás de otra; el total es la suma. Segunda, en paralelo: el trabajo revisar y el trabajo pruebas arrancan a la vez, cada uno con el arranque de su máquina, y el artefacto espera a los dos; el total es el del trabajo más largo más el artefacto. Tercera, con caché: sin caché, el paso de instalar dependencias las descarga todas; con caché, si el package-lock.json no cambió, se restaura la carpeta guardada con una clave que es el hash de ese archivo, y el paso se acorta. Cuarta, una matriz: una sola definición del trabajo de pruebas se vuelve cuatro trabajos, Ubuntu y Windows por Node 22.18 y 24, que corren a la vez; el total es el de la combinación más lenta, no la suma. Abajo, dos reglas: cancelar la ejecución vieja cuando llega un push nuevo, y detener el resto de la matriz si una combinación falla.">
+<defs>
+<marker id="m03d5-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker>
+<pattern id="m03d5-h" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" style="fill:var(--card)"/><path d="M0 0V6" class="ln"/></pattern>
+</defs>
+<text x="20" y="22" class="t t-xs t-m">Barras ilustrativas, sin escala. El tiempo corre hacia la derecha.</text>
+<text x="20" y="54" class="t t-s t-b">1. En fila</text>
+<text x="20" y="70" class="t t-xs t-m">pipeline.mjs</text>
+<g class="t t-xs" text-anchor="middle">
+<rect x="160" y="40" width="60" height="30" rx="4" class="c-red"/><text x="190" y="59">sintaxis</text>
+<rect x="222" y="40" width="58" height="30" rx="4" class="c-red"/><text x="251" y="59">3 rápidas</text>
+<rect x="282" y="40" width="250" height="30" rx="4" class="c-enl"/><text x="407" y="59">pruebas</text>
+<rect x="534" y="40" width="80" height="30" rx="4" class="c-enl"/><text x="574" y="59">cobertura</text>
+<rect x="616" y="40" width="60" height="30" rx="4" class="c-fis"/><text x="646" y="59">artefacto</text>
+</g>
+<path d="M160 82H676" class="ln" marker-start="url(#m03d5-a)" marker-end="url(#m03d5-a)"/>
+<text x="690" y="60" class="t t-xs">total: la suma de todo</text>
+<text x="20" y="124" class="t t-s t-b">2. En paralelo</text>
+<text x="20" y="140" class="t t-xs t-m">ci.yml: trabajos y needs</text>
+<g class="t t-xs" text-anchor="middle">
+<rect x="160" y="104" width="50" height="26" rx="4" style="fill:url(#m03d5-h);stroke:var(--line)"/>
+<rect x="212" y="104" width="118" height="26" rx="4" class="c-red"/><text x="271" y="121">revisar</text>
+<rect x="160" y="136" width="50" height="26" rx="4" style="fill:url(#m03d5-h);stroke:var(--line)"/>
+<rect x="212" y="136" width="330" height="26" rx="4" class="c-enl"/><text x="377" y="153">pruebas y cobertura</text>
+<rect x="544" y="120" width="50" height="26" rx="4" style="fill:url(#m03d5-h);stroke:var(--line)"/>
+<rect x="596" y="120" width="60" height="26" rx="4" class="c-fis"/><text x="626" y="137">artefacto</text>
+</g>
+<text x="185" y="176" class="t t-xs t-m" text-anchor="middle">arranque</text>
+<path d="M330 117H540" class="ln ln-d"/>
+<text x="436" y="112" class="t t-xs t-m" text-anchor="middle">espera (needs)</text>
+<text x="690" y="130" class="t t-xs">total: el trabajo más largo</text>
+<text x="690" y="144" class="t t-xs">más el artefacto, más el</text>
+<text x="690" y="158" class="t t-xs">arranque de cada máquina</text>
+<text x="20" y="214" class="t t-s t-b">3. Con caché</text>
+<text x="20" y="230" class="t t-xs t-m">las dependencias</text>
+<g class="t t-xs">
+<text x="160" y="206" class="t-m">sin caché</text>
+<rect x="230" y="194" width="240" height="22" rx="4" class="caja"/><text x="350" y="209" text-anchor="middle">instalar: descargar todo el árbol</text>
+<rect x="472" y="194" width="150" height="22" rx="4" class="c-enl"/><text x="547" y="209" text-anchor="middle">pruebas</text>
+<text x="160" y="238" class="t-m">con caché</text>
+<rect x="230" y="226" width="70" height="22" rx="4" style="fill:var(--good-soft);stroke:var(--good)"/><text x="265" y="241" text-anchor="middle">restaurar</text>
+<rect x="302" y="226" width="150" height="22" rx="4" class="c-enl"/><text x="377" y="241" text-anchor="middle">pruebas</text>
+</g>
+<text x="690" y="206" class="t t-xs">la clave de la caché es el hash</text>
+<text x="690" y="220" class="t t-xs">del package-lock.json: si no</text>
+<text x="690" y="234" class="t t-xs">cambió, se reusa la carpeta</text>
+<text x="690" y="248" class="t t-xs t-m">(este proyecto no tiene dependencias)</text>
+<text x="20" y="300" class="t t-s t-b">4. Matriz</text>
+<text x="20" y="316" class="t t-xs t-m">strategy.matrix</text>
+<rect x="160" y="290" width="118" height="70" rx="6" class="caja"/>
+<text x="219" y="314" class="t t-xs t-b" text-anchor="middle">una definición</text>
+<text x="219" y="330" class="t t-xs t-mono" text-anchor="middle">os × node</text>
+<text x="219" y="346" class="t t-xs t-mono" text-anchor="middle">2 × 2</text>
+<path d="M280 325H300" class="ln" style="stroke-width:2" marker-end="url(#m03d5-a)"/>
+<g class="t t-xs">
+<rect x="306" y="276" width="250" height="20" rx="4" class="c-enl"/><text x="314" y="290">Ubuntu · Node 22.18</text>
+<rect x="306" y="300" width="230" height="20" rx="4" class="c-enl"/><text x="314" y="314">Ubuntu · Node 24</text>
+<rect x="306" y="324" width="300" height="20" rx="4" class="c-enl"/><text x="314" y="338">Windows · Node 22.18</text>
+<rect x="306" y="348" width="286" height="20" rx="4" class="c-enl"/><text x="314" y="362">Windows · Node 24</text>
+</g>
+<path d="M606 280V368" class="ln ln-d"/>
+<text x="690" y="308" class="t t-xs">cuatro trabajos a la vez:</text>
+<text x="690" y="322" class="t t-xs">el total es el de la</text>
+<text x="690" y="336" class="t t-xs">combinación más lenta,</text>
+<text x="690" y="350" class="t t-xs">no la suma</text>
+<rect x="20" y="392" width="900" height="56" rx="8" class="caja"/>
+<text x="36" y="414" class="t t-xs"><tspan class="t-b">Cancelar lo viejo</tspan> (concurrency): un push nuevo a la misma rama cancela la ejecución anterior, que ya no sirve.</text>
+<text x="36" y="434" class="t t-xs"><tspan class="t-b">Fallar pronto</tspan> (fail-fast): si una combinación de la matriz falla, se cancelan las demás.</text>
+</svg></div><figcaption><b>Cuatro formas de acortar un pipeline</b>, como barras de tiempo ilustrativas y sin escala. En fila: siete etapas una detrás de otra, el total es la suma. En paralelo: <code>revisar</code> y <code>pruebas</code> a la vez, cada uno con el arranque de su máquina, y el artefacto al final. Con caché: el paso de instalar se vuelve «restaurar» si el <code>package-lock.json</code> no cambió. Matriz: una definición, cuatro trabajos a la vez, el total es el de la combinación más lenta. Abajo, cancelar lo viejo (<code>concurrency</code>) y fallar pronto (<code>fail-fast</code>).</figcaption></figure><div class="prose"><p>Lo primero, igual, es medir. El registro de cada ejecución dice cuánto tardó cada paso, y las plataformas muestran el tiempo por trabajo. Casi siempre una o dos cosas se llevan la mayor parte, como las pruebas en la corrida del proyecto de la primera práctica.</p></div></section>
+<section><h2>El pipeline como código, versionado junto al servicio</h2><div class="prose"><p>Durante años, los pipelines se configuraban con clics en la interfaz web del servidor de CI. Funcionaba hasta que alguien cambiaba una opción sin avisar, nadie sabía por qué el pipeline de una rama vieja ya no corría o el servidor se perdía con toda su configuración. El <b>pipeline como código</b> (<i>pipeline as code</i>) resuelve eso escribiendo el pipeline en un archivo que vive en el mismo repositorio que el servicio, como <code>ci.yml</code>.</p><p>Las consecuencias son las mismas que tiene versionar el código:</p><ul><li><b>Cada commit trae su pipeline.</b> El servicio de CI corre el <code>ci.yml</code> del commit que prueba. Si Diego cambia el servicio y el pipeline en el mismo pull request, se prueban juntos, y una rama vieja sigue usando el pipeline con el que nació.</li><li><b>Los cambios al pipeline se revisan.</b> Bajar el umbral de cobertura o quitar la etapa de secretos es un cambio en un archivo, con diff, autor y revisión, como cualquier otro. Cómo se revisa un cambio está en <a href="https://aaramirez.github.io/desarrollo-de-aplicaciones/10-revision-de-codigo.html" target="_blank" rel="noopener">Ingeniería de software, cap. 10</a>.</li><li><b>Se puede deshacer.</b> Si un cambio al pipeline lo rompe, se revierte el commit.</li><li><b>Corre igual en tu máquina.</b> El <code>ci.yml</code> del capítulo no reimplementa nada: cada paso llama a <code>pipeline.mjs</code>, el mismo que corres tú. Cuando algo falla en el servicio de CI, se reproduce localmente con el mismo comando.</li></ul><p>Para que el pipeline sea de verdad una compuerta, falta una pieza fuera del archivo: la <b>protección de rama</b> (<i>branch protection</i>), o las reglas del repositorio que la reemplazan. En GitHub, la opción «exigir verificaciones de estado» (<i>require status checks</i>) hace que las verificaciones marcadas como requeridas tengan que pasar antes de fusionar en <code>main</code>; GitLab tiene la opción equivalente para los merge requests. Gonzalo marcó como requeridos los tres trabajos de <code>ci.yml</code> y una aprobación de otra persona. Desde entonces, nadie fusiona en <code>main</code> con el pipeline en rojo, ni siquiera él.</p></div><figure class="fig fig-flujo" id="03-diagrama-6"><div class="lienzo"><svg viewBox="0 0 900 558" style="min-width:720px" role="img" aria-label="El camino de un cambio por el pipeline, como diagrama de secuencia, con cuatro participantes: Diego, el repositorio git.tienda.ejemplo.com, el pipeline de CI y Gonzalo. 1. push de la rama y pull request a main. 2. dispara ci.yml del mismo commit. 3.  secretos: estado rojo. 4. No se puede fusionar. 5. corrige y hace push al mismo PR. 6. dispara otra vez (la vieja se cancela). 7.  las 7 verificaciones requeridas. 8. revisa el código y aprueba. 9. protección de rama: verde + aprobación. 10. push a main: corre otra vez y guarda el artefacto. A la derecha, las fases: pull request en rojo, pull request en verde, revisión y main.">
+<defs>
+<marker id="m03d6-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker>
+<marker id="m03d6-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-warm"/></marker>
+<marker id="m03d6-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker>
+<marker id="m03d6-p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-apl"/></marker>
+<marker id="m03d6-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker>
+</defs>
+<rect x="30" y="20" width="160" height="50" rx="8" class="caja"/>
+<text x="110" y="42" class="t t-s t-b" text-anchor="middle">Diego</text>
+<text x="110" y="59" class="t t-xs t-m" text-anchor="middle">desarrollador</text>
+<path d="M110 70V538" class="vida"/>
+<rect x="250" y="20" width="160" height="50" rx="8" class="caja"/>
+<text x="330" y="42" class="t t-s t-b" text-anchor="middle">Repositorio</text>
+<text x="330" y="59" class="t t-xs t-m" text-anchor="middle">git.tienda.ejemplo.com</text>
+<path d="M330 70V538" class="vida"/>
+<rect x="470" y="20" width="160" height="50" rx="8" class="caja"/>
+<text x="550" y="42" class="t t-s t-b" text-anchor="middle">Pipeline (CI)</text>
+<text x="550" y="59" class="t t-xs t-m" text-anchor="middle">runner</text>
+<path d="M550 70V538" class="vida"/>
+<rect x="680" y="20" width="160" height="50" rx="8" class="caja"/>
+<text x="760" y="42" class="t t-s t-b" text-anchor="middle">Gonzalo</text>
+<text x="760" y="59" class="t t-xs t-m" text-anchor="middle">plataforma</text>
+<path d="M760 70V538" class="vida"/>
+<path d="M114 118H324" class="ln s-apl" style="stroke-width:1.8" marker-end="url(#m03d6-p)"/>
+<text x="220.0" y="112" class="t t-xs k-apl" text-anchor="middle">① push de la rama y pull request a main</text>
+<path d="M334 158H544" class="ln s-red" style="stroke-width:1.8" marker-end="url(#m03d6-r)"/>
+<text x="440.0" y="152" class="t t-xs k-red" text-anchor="middle">② dispara ci.yml del mismo commit</text>
+<path d="M546 198H336" class="ln s-warm" style="stroke-width:1.8" marker-end="url(#m03d6-w)"/>
+<text x="440.0" y="192" class="t t-xs k-warm" text-anchor="middle">③ ✖ «secretos»: estado rojo</text>
+<path d="M326 238H116" class="ln s-warm" style="stroke-width:1.8" marker-end="url(#m03d6-w)"/>
+<text x="220.0" y="232" class="t t-xs k-warm" text-anchor="middle">④ «No se puede fusionar»</text>
+<path d="M114 278H324" class="ln s-apl" style="stroke-width:1.8" marker-end="url(#m03d6-p)"/>
+<text x="220.0" y="272" class="t t-xs k-apl" text-anchor="middle">⑤ corrige y hace push al mismo PR</text>
+<path d="M334 318H544" class="ln s-red" style="stroke-width:1.8" marker-end="url(#m03d6-r)"/>
+<text x="440.0" y="312" class="t t-xs k-red" text-anchor="middle">⑥ dispara otra vez (la vieja se cancela)</text>
+<path d="M546 358H336" class="ln " style="stroke:var(--good);stroke-width:1.8" marker-end="url(#m03d6-g)"/>
+<text x="440.0" y="352" class="t t-xs" text-anchor="middle" style="fill:var(--good)">⑦ ✔ las 7 verificaciones requeridas</text>
+<path d="M756 398H336" class="ln s-apl" style="stroke-width:1.8" marker-end="url(#m03d6-p)"/>
+<text x="545.0" y="392" class="t t-xs k-apl" text-anchor="middle">⑧ revisa el código y aprueba</text>
+<rect x="324" y="424" width="12" height="22" rx="2" class="d-sis"/>
+<text x="344" y="440" class="t t-xs">⑨ protección de rama: verde + aprobación</text>
+<path d="M334 478H544" class="ln s-red" style="stroke-width:1.8" marker-end="url(#m03d6-r)"/>
+<text x="440.0" y="472" class="t t-xs k-red" text-anchor="middle">⑩ push a main: corre otra vez y guarda el artefacto</text>
+<rect x="858" y="100" width="8" height="148" rx="3" style="fill:var(--warm);opacity:.75"/>
+<text x="852" y="178.0" class="t t-xs t-b" text-anchor="end" style="fill:var(--warm)">PR en rojo</text>
+<rect x="858" y="260" width="8" height="108" rx="3" style="fill:var(--good);opacity:.75"/>
+<text x="852" y="318.0" class="t t-xs t-b" text-anchor="end" style="fill:var(--good)">PR en verde</text>
+<rect x="858" y="380" width="8" height="68" rx="3" style="fill:var(--c-apl);opacity:.75"/>
+<text x="852" y="418.0" class="t t-xs t-b" text-anchor="end" style="fill:var(--c-apl)">revisión</text>
+<rect x="858" y="460" width="8" height="28" rx="3" style="fill:var(--c-red);opacity:.75"/>
+<text x="852" y="478.0" class="t t-xs t-b" text-anchor="end" style="fill:var(--c-red)">main</text>
+</svg></div><figcaption><b>El camino de un cambio por el pipeline.</b> Cuatro participantes con sus líneas de vida: Diego, el repositorio, el pipeline y Gonzalo. ① Diego hace push de la rama y abre el pull request. ② El repositorio dispara el <code>ci.yml</code> del mismo commit. ③ El pipeline responde rojo en «secretos». ④ El pull request no se puede fusionar. ⑤ Diego corrige y hace push. ⑥ Corre de nuevo y la ejecución vieja se cancela. ⑦ Las siete verificaciones en verde. ⑧ Gonzalo revisa y aprueba. ⑨ La protección de rama comprueba verde y aprobación. ⑩ Con el push a <code>main</code>, el pipeline corre otra vez y guarda el artefacto. A la derecha, las fases.</figcaption></figure><div class="prose"><p>El pipeline como código también es código que corre con permisos, y se cuida como tal. La guía de uso seguro de GitHub Actions recomienda dos cosas que <code>ci.yml</code> sigue. Dar al token del flujo el mínimo permiso: <code>permissions: contents: read</code>. Fijar cada acción de terceros al <b>SHA completo de su commit</b> y no a una etiqueta como <code>v7</code>, porque una etiqueta se puede mover a otro código; la misma página presenta ahora los archivos de bloqueo de las dependencias del flujo como la protección más fuerte, para los repositorios que puedan adoptarlos. Y una tercera sale de la propia acción de checkout: con <code>persist-credentials: false</code>, el token no queda guardado en la configuración de Git de la copia, al alcance de los pasos siguientes. Los secretos que sí necesita un pipeline, como la clave para publicar una imagen, se guardan en la plataforma (los <i>secrets</i> de GitHub o las variables protegidas de GitLab), nunca en el archivo. Y la documentación de GitHub aclara que, salvo el token del flujo, los secretos no se pasan a las ejecuciones disparadas desde un <i>fork</i>: el pull request de un desconocido no puede leerlos.</p><p>Las versiones que fija <code>ci.yml</code> (checkout 7.0.1, setup-node 7.2.0 y upload-artifact 7.0.2) se tomaron de los repositorios públicos de cada acción el 5 de diciembre de 2026. Fijar al SHA tiene un costo: las versiones no se actualizan solas. Herramientas como Dependabot o Renovate abren un pull request cuando sale una versión nueva, y ese pull request pasa por el mismo pipeline.</p></div><div class="caso"><b>Un caso real</b><p><b>El primer mes del pipeline de pedidos.</b> Al principio, Gonzalo puso el pipeline en modo de solo aviso: corría en cada pull request, pero no impedía fusionar. Dos semanas después, con las pruebas que fallaban al azar ya corregidas, lo volvió obligatorio. El primer rojo de verdad fue el de la clave de la pasarela que Diego había pegado para probar un cobro: el pipeline lo frenó en el pull request, Diego la quitó y Gonzalo revocó esa clave de prueba en la consola de la pasarela, porque ya estaba en un commit de la rama. Desde entonces, cuando <code>main</code> se pone roja, lo primero del día es arreglarla.</p></div></section>
+<section><h2>Lo que te llevas</h2><div class="prose"><p><b>Ningún cambio llega a la rama principal sin pasar el pipeline.</b> Integrar seguido vuelve pequeños los conflictos y deja claro quién rompió qué; el pipeline es la revisión automática que lo hace posible. Tiene disparadores, trabajos que corren en máquinas limpias, pasos, etapas y artefactos, y se escribe igual en el fondo en GitHub Actions y en GitLab CI. La compuerta de calidad del servicio de pedidos tiene siete puertas, lo barato primero: sintaxis, análisis estático, secretos, dependencias, pruebas, cobertura con un piso de 80 % y un artefacto reproducible con su SHA-256. Cada umbral es una decisión: muy bajo deja pasar las siete pruebas saltadas, muy alto frena el cambio sano y enseña a saltarse la compuerta. Un pipeline rápido usa paralelismo, caché y matrices, y se mide antes de optimizar. Y el pipeline es código: vive junto al servicio, se revisa, se protege con permisos mínimos y acciones fijadas al SHA, y la protección de rama lo vuelve obligatorio. En el capítulo siguiente, el artefacto se vuelve una imagen de contenedor que corre igual en cualquier parte.</p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>¿Por qué integrar al final de tres semanas es más caro que integrar cada día, si el código es el mismo?</summary><p>Porque los conflictos y las fallas aparecen todos juntos y combinados, y nadie sabe qué cambio rompió qué. Integrando cada día, cada falla es pequeña y su culpable es el último cambio.</p></details><details><summary>¿Por qué el pipeline de pedidos revisa los secretos antes de correr las pruebas?</summary><p>Porque es una etapa barata que no levanta el servicio: si falla, no tiene sentido esperar a las pruebas para enterarse. Lo barato y rápido va primero.</p></details><details><summary>Diego marca siete pruebas con <code>skip</code> y el pipeline sigue en verde en la etapa de pruebas. ¿Qué etapa lo frena y por qué?</summary><p>La de cobertura: las pruebas saltadas no fallan, pero dejan de ejecutar el servicio, y la cobertura de líneas baja a 74,84 %, debajo del umbral de 80 %.</p></details><details><summary>Una clave de la pasarela llegó a un commit de una rama que nunca se fusionó. ¿Basta con borrarla en el commit siguiente?</summary><p>No. Queda en la historia de Git, en cada copia del repositorio. Hay que revocarla y crear otra.</p></details><details><summary>¿Por qué <code>ci.yml</code> fija <code>actions/checkout</code> a un SHA de 40 caracteres y no a la etiqueta <code>v7.0.1</code>?</summary><p>Porque una etiqueta puede moverse para apuntar a otro código, mientras que el SHA identifica un commit exacto. Si alguien compromete el repositorio de la acción, no puede cambiar lo que ese SHA contiene.</p></details><details><summary>¿Qué gana un equipo con que el pipeline viva en el mismo repositorio que el servicio?</summary><p>Cada commit trae su propio pipeline, los cambios al pipeline se revisan y se pueden revertir como cualquier código, y lo que corre el servicio de CI se puede reproducir en la máquina de cada persona.</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>¿Qué es un <i>merge queue</i> (cola de fusión) y qué problema resuelve cuando muchos pull requests verdes se fusionan a la vez?<small>Pista: busca «merge queue GitHub» o «merge trains GitLab».</small></li><li>¿Cómo se calcula la cobertura de ramas, y por qué el servicio tiene 92,23 % de líneas pero menos de 75 % de ramas?<small>Pista: busca «branch coverage vs line coverage».</small></li><li>¿Qué es una prueba inestable (<i>flaky test</i>) y por qué destruye la confianza en un pipeline?<small>Pista: busca «flaky tests quarantine».</small></li><li>¿Cómo funciona un runner propio (<i>self-hosted runner</i>) y qué riesgos tiene en un repositorio público?<small>Pista: busca «self-hosted runners security public repositories».</small></li><li>¿Qué es CVSS y cómo se decide si un aviso es de severidad media o alta?<small>Pista: busca «CVSS v3.1 calculator».</small></li><li>¿Qué es OIDC en un pipeline y cómo evita guardar claves de la nube como secretos?<small>Pista: busca «GitHub Actions OpenID Connect».</small></li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="https://martinfowler.com/articles/continuousIntegration.html" target="_blank" rel="noopener">Continuous Integration <small>Martin Fowler, la descripción clásica de la práctica, revisada en 2024, en inglés</small></a><a class="vid" href="https://dora.dev/capabilities/continuous-integration/" target="_blank" rel="noopener">Capabilities: Continuous integration <small>la capacidad de integración continua según DORA, con cómo medirla, en inglés</small></a><a class="vid" href="https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax" target="_blank" rel="noopener">Workflow syntax for GitHub Actions <small>cada palabra de un flujo de trabajo de GitHub, en inglés</small></a><a class="vid" href="https://docs.gitlab.com/ci/yaml/" target="_blank" rel="noopener">CI/CD YAML syntax reference <small>cada palabra de <code>.gitlab-ci.yml</code>, en inglés</small></a><a class="vid" href="https://docs.github.com/en/actions/reference/security/secure-use" target="_blank" rel="noopener">Secure use reference <small>permisos mínimos, acciones fijadas al SHA y secretos en GitHub Actions, en inglés</small></a><a class="vid" href="https://google.github.io/osv.dev/api/" target="_blank" rel="noopener">OSV API <small>cómo consultar la base pública de vulnerabilidades, en inglés</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function(){
+  const raiz=document.querySelector('[id="03-lab-1"]');
+  const $=s=>raiz.querySelector(s);
+  const ETAPAS=[['sintaxis','Sintaxis',0.3],['analisis','Análisis',0.0],['secretos','Secretos',0.0],['dependencias','Dependencias',0.0],['pruebas','Pruebas',0.8],['cobertura','Cobertura',0.9],['artefacto','Artefacto',0.0]];
+  const ARREGLOS={sintaxis:'cerrar el paréntesis de filter',analisis:'borrar la línea del debugger',secretos:'borrar la clave (la clave real se revoca y llega por variable de entorno)',dependencias:'subir lodash a 4.18.1',pruebas:'volver a «p.canal === canal»',cobertura:'quitar los test.skip',artefacto:'escribir la versión 1.5.0'};
+  let modo='pronto', pushes=0, segundos=0, ultimo=null, timer=null;
+  const seg=x=>x.toFixed(1).replace('.',',')+' s';
+  const D=()=>{const d={};raiz.querySelectorAll('#m03a-defs input').forEach(i=>d[i.dataset.d]=i.checked);return d;};
+  const pl=(n,a,b)=>n+' '+(n===1?a:(b||a+'s'));
+  // El resultado de cada etapa a partir de los defectos, con los mensajes del ejecutor real.
+  function evaluar(d){
+    const canalOk=!d.sintaxis;
+    const tests=9+(canalOk?4:1), salt=d.cobertura?7:0, fail=d.sintaxis?1:(d.pruebas?2:0), pass=tests-salt-fail;
+    const cob=d.cobertura?(d.sintaxis?'73,79':'74,84'):(d.sintaxis?'92,23':'92,55');
+    const pruebasMal=fail>0;
+    return {
+      sintaxis: d.sintaxis?{ok:false,res:'1 de 4 archivos con errores de sintaxis',det:['servicio/canal.mjs:12  SyntaxError: missing ) after argument list']}:{ok:true,res:'4 archivos sin errores de sintaxis'},
+      analisis: d.analisis?{ok:false,res:'1 hallazgo en 4 archivos',det:['servicio/canal.mjs:12  sin-debugger: quedó una instrucción debugger']}:{ok:true,res:'0 hallazgos en 4 archivos'},
+      secretos: d.secretos?{ok:false,res:'1 posible secreto en 6 archivos',det:['servicio/canal.mjs:4  clave-pasarela: pe_test_00…']}:{ok:true,res:'0 secretos en 6 archivos'},
+      dependencias: d.dependencias?{ok:false,res:'1 dependencia, 2 avisos (avisos-ejemplo.json; bloquea desde alta)',det:['lodash 4.17.21  GHSA-xxjr-mmjv-4gpg (CVE-2025-13465)  media  · corregido en 4.17.23  · no bloquea','lodash 4.17.21  GHSA-r5fr-rjxr-66jc (CVE-2026-4800)  alta  · corregido en 4.18.0']}:{ok:true,res:'0 dependencias, 0 avisos (avisos-ejemplo.json; bloquea desde alta)'},
+      pruebas: {ok:!pruebasMal,res:pl(tests,'prueba')+', '+pass+' '+(pass===1?'pasa':'pasan')+', '+fail+' '+(fail===1?'falla':'fallan')+(salt?', '+salt+' saltadas':''),det:d.sintaxis?['✖ servicio/canal.test.mjs']:(d.pruebas?['✖ ?canal=app devuelve solo los pedidos de la app','✖ ?canal=web devuelve el pedido 59521 de Renata']:[])},
+      cobertura: (function(){const bajo=d.cobertura; const ok=!bajo&&!pruebasMal; const det=[]; if(pruebasMal&&!bajo) det.push('alguna prueba falló durante la medición'); if(bajo) det.push(cob+' % de las líneas no llega al umbral de 80 %'); return {ok,res:'líneas '+cob+' % (umbral de líneas: 80 %)',det};})(),
+      artefacto: d.artefacto?{ok:false,res:'la versión «1.5» no es SemVer',det:['package.json debe decir MAYOR.MENOR.PARCHE, por ejemplo 1.5.0 (semver.org)']}:{ok:true,res:'pedidos-1.5.0.tgz (4 archivos, 7914 bytes)',det:d.analisis||d.secretos||d.sintaxis||d.pruebas||d.cobertura||d.dependencias?[]:['sha256 bb45a5a9cda3bd39f689fa09f09e009ba0173b1ed73b753202b43235da86be2e']}
+    };
+  }
+  function tubo(estados){
+    $('#m03a-tubo').innerHTML=ETAPAS.map(([id,nom],i)=>{const e=estados[i]; const cls=e==='ok'?'ok':e==='mal'?'mal':e==='corre'?'corre':e==='salta'?'salta':''; const ic=e==='ok'?'✔':e==='mal'?'✖':e==='corre'?'…':e==='salta'?'–':'○'; return '<div class="m03a-et '+cls+'"><b>'+ic+'</b>'+nom+'</div>';}).join('');
+  }
+  const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+  function correr(){
+    if(timer){clearTimeout(timer);timer=null;}
+    const d=D(), r=evaluar(d);
+    pushes++;
+    const lineas=['<span class="m03a-g">Pipeline de pedidos '+(d.artefacto?'1.5':'1.5.0')+' · push '+pushes+'</span>'];
+    const estados=ETAPAS.map(()=>'');
+    let detenido=false, t=0; const rojas=[];
+    const pasos=ETAPAS.map(([id],i)=>{
+      if(detenido) return {i,salta:true};
+      const x=r[id]; t+=ETAPAS[i][2]; if(!x.ok){rojas.push(id); if(modo==='pronto') detenido=true;}
+      return {i,x,id};
+    });
+    segundos+=t; ultimo={rojas,d};
+    const reducir=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let k=0;
+    function paso(){
+      if(k>=pasos.length){fin();return;}
+      const p=pasos[k], n='['+(k+1)+'/7] '+ETAPAS[k][0].padEnd(13);
+      if(p.salta){estados[k]='salta'; lineas.push('<span class="m03a-g">'+n+'- no corrió</span>');}
+      else{estados[k]=p.x.ok?'ok':'mal'; lineas.push('<span class="'+(p.x.ok?'m03a-v':'m03a-r')+'">'+esc(n+(p.x.ok?'✔ ':'✖ ')+p.x.res+'  ('+seg(ETAPAS[k][2])+')')+'</span>'); (p.x.det||[]).forEach(l=>lineas.push('      '+esc(l)));}
+      k++;
+      if(k<pasos.length&&!pasos[k].salta) estados[k]='corre';
+      tubo(estados); $('#m03a-log').innerHTML=lineas.join('\n');
+      if(reducir) paso(); else timer=setTimeout(paso,140);
+    }
+    function fin(){
+      timer=null;
+      if(rojas.length) lineas.push('<span class="m03a-r">Pipeline en rojo: falló '+rojas.map(x=>'«'+x+'»').join(', ')+(modo==='pronto'?'. Las etapas siguientes no corrieron':'')+'. Total '+seg(t)+'.</span>');
+      else lineas.push('<span class="m03a-v">Pipeline en verde: 7 de 7 etapas. Total '+seg(t)+'.</span>');
+      $('#m03a-log').innerHTML=lineas.join('\n'); $('#m03a-log').scrollTop=1e6;
+      let m='<b>Push '+pushes+':</b> ';
+      if(rojas.length){
+        m+='<span class="warn">rojo en '+rojas.map(x=>'«'+x+'»').join(', ')+'.</span> El pull request no se puede fusionar. Para arreglarlo: '+rojas.map(x=>ARREGLOS[x]).join('; ')+'. ';
+        if(modo==='pronto'){const quedan=Object.keys(d).filter(x=>d[x]&&!rojas.includes(x)); if(quedan.length) m+='Todavía hay '+pl(quedan.length,'problema')+' que el pipeline no alcanzó a ver: '+(quedan.length===1?'aparecerá':'aparecerán')+' en los próximos push. ';}
+      } else m+='<span class="ok">verde en las siete etapas.</span> El cambio puede fusionarse en main y el artefacto queda guardado. ';
+      m+='Llevas '+pl(pushes,'push','push')+' y '+seg(segundos)+' de pipeline.';
+      if(!rojas.length&&pushes>1) m+=' Con «Correr todas las etapas» verías todos los problemas en un solo push, a cambio de gastar tiempo en etapas que ya sabías perdidas.';
+      $('#m03a-out').innerHTML=m;
+      $('#m03a-arreglar').disabled=!rojas.length;
+    }
+    tubo(estados.map((e,i)=>i===0?'corre':''));
+    $('#m03a-log').innerHTML=lineas.join('\n');
+    paso();
+  }
+  function arreglar(){
+    if(!ultimo||!ultimo.rojas.length) return;
+    ultimo.rojas.forEach(id=>{
+      const i=raiz.querySelector('#m03a-defs input[data-d="'+id+'"]'); if(i) i.checked=false;
+      // Las pruebas y la cobertura rojas por culpa de la sintaxis o de las pruebas se arreglan con su causa.
+      if(id==='pruebas'){raiz.querySelector('#m03a-defs input[data-d="sintaxis"]').checked=false;}
+    });
+    const corregido=ultimo.rojas.map(x=>ARREGLOS[x]).join('; ');
+    ultimo={rojas:[],d:D()};
+    $('#m03a-arreglar').disabled=true;
+    $('#m03a-out').innerHTML='Diego corrigió: '+corregido+'. Presiona «Hacer push» para que el pipeline lo vuelva a revisar: nada llega a main sin pasar otra vez.';
+  }
+  function reset(){
+    if(timer){clearTimeout(timer);timer=null;}
+    const ini={analisis:true,secretos:true,pruebas:true,cobertura:true};
+    raiz.querySelectorAll('#m03a-defs input').forEach(i=>i.checked=!!ini[i.dataset.d]);
+    pushes=0; segundos=0; ultimo=null;
+    tubo(ETAPAS.map(()=>''));
+    $('#m03a-log').innerHTML='<span class="m03a-g">Todavía no hay ejecuciones.</span>';
+    $('#m03a-arreglar').disabled=true;
+    $('#m03a-out').innerHTML='El primer push de Diego trae cuatro problemas. Presiona «Hacer push y correr el pipeline».';
+  }
+  $('#m03a-modo').addEventListener('click',e=>{const b=e.target.closest('button'); if(!b) return; modo=b.dataset.m; raiz.querySelectorAll('#m03a-modo button').forEach(x=>x.setAttribute('aria-pressed',x===b));});
+  $('#m03a-push').addEventListener('click',correr);
+  $('#m03a-arreglar').addEventListener('click',arreglar);
+  $('#m03a-reset').addEventListener('click',reset);
+  raiz.querySelector('#m03a-defs').addEventListener('change',()=>{ultimo=null;$('#m03a-arreglar').disabled=true;});
+  reset();
+})();
+</script>
+<script>
+(function(){
+  const raiz=document.querySelector('[id="03-lab-2"]');
+  const $=s=>raiz.querySelector(s);
+  const SEV=['baja','media','alta','critica'];
+  const M=[
+    {id:'bueno',t:'El cambio 1.5.0 bien hecho',sano:1,sx:1,an:0,se:0,av:[],f:0,sk:0,c:92.55,sv:1},
+    {id:'dependencias-media',t:'lodash 4.18.0, aviso medio en funciones que no se usan',sano:1,sx:1,an:0,se:0,av:['media'],f:0,sk:0,c:92.55,sv:1},
+    {id:'sintaxis',t:'Falta cerrar un paréntesis',sano:0,sx:0,an:0,se:0,av:[],f:1,sk:0,c:92.23,sv:1},
+    {id:'analisis',t:'Quedó un debugger',sano:0,sx:1,an:1,se:0,av:[],f:0,sk:0,c:92.57,sv:1},
+    {id:'secretos',t:'Clave de la pasarela en el código',sano:0,sx:1,an:0,se:1,av:[],f:0,sk:0,c:92.59,sv:1},
+    {id:'dependencias',t:'lodash 4.17.21, un aviso alto y uno medio',sano:0,sx:1,an:0,se:0,av:['media','alta'],f:0,sk:0,c:92.55,sv:1},
+    {id:'pruebas',t:'El filtro devuelve lo contrario',sano:0,sx:1,an:0,se:0,av:[],f:2,sk:0,c:92.55,sv:1},
+    {id:'cobertura',t:'Siete pruebas saltadas',sano:0,sx:1,an:0,se:0,av:[],f:0,sk:7,c:74.84,sv:1},
+    {id:'artefacto',t:'Versión 1.5, no SemVer',sano:0,sx:1,an:0,se:0,av:[],f:0,sk:0,c:92.55,sv:0}
+  ];
+  const R={umbral:80,desde:'alta',sec:'bloquear',ana:'bloquear'};
+  const coma=n=>String(n).replace('.',',');
+  function evaluar(m){
+    const mot=[],avi=[];
+    if(!m.sx) mot.push('error de sintaxis');
+    if(m.f) mot.push(m.f+(m.f===1?' prueba falla':' pruebas fallan'));
+    if(m.c<R.umbral) mot.push('cobertura '+coma(m.c)+' % < '+R.umbral+' %');
+    if(m.an) (R.ana==='bloquear'?mot:avi).push('debugger');
+    if(m.se) (R.sec==='bloquear'?mot:avi).push('secreto en el código');
+    m.av.forEach(s=>{const b=R.desde!=='nunca'&&SEV.indexOf(s)>=SEV.indexOf(R.desde); (b?mot:avi).push('aviso '+s);});
+    if(!m.sv) mot.push('versión no SemVer');
+    return {pasa:!mot.length,mot,avi};
+  }
+  function grafica(filas){
+    const x0=34,x1=346,y0=150,y1=12,lo=50,hi=100;
+    const ys=v=>y0-(Math.max(lo,Math.min(hi,v))-lo)/(hi-lo)*(y0-y1);
+    const w=(x1-x0)/filas.length;
+    let s='';
+    [50,60,70,80,90,100].forEach(v=>{s+='<line x1="'+x0+'" x2="'+x1+'" y1="'+ys(v)+'" y2="'+ys(v)+'" style="stroke:var(--line);stroke-dasharray:2 4"/><text x="'+(x0-4)+'" y="'+(ys(v)+4)+'" text-anchor="end" style="fill:var(--muted);font-size:10px">'+v+'</text>';});
+    filas.forEach((f,i)=>{
+      const cx=x0+w*i+w/2,bw=Math.min(30,w-8),col=f.pasa?'var(--good)':'var(--warm)';
+      s+='<rect x="'+(cx-bw/2)+'" y="'+ys(f.c)+'" width="'+bw+'" height="'+(y0-ys(f.c))+'" rx="3" style="fill:'+col+';opacity:.85"/>';
+      s+='<text x="'+cx+'" y="'+(ys(f.c)+14)+'" text-anchor="middle" style="fill:var(--card);font-size:10px;font-weight:700">'+coma(f.c).replace(/,\d+$/,'')+'</text>';
+      s+='<text x="'+cx+'" y="'+(y0+14)+'" text-anchor="middle" style="fill:var(--ink);font-size:10px;font-weight:700">'+(i+1)+'</text>';
+      s+='<text x="'+cx+'" y="'+(y0+27)+'" text-anchor="middle" style="fill:'+col+';font-size:10px">'+(f.pasa?'pasa':'frena')+'</text>';
+    });
+    s+='<line x1="'+x0+'" x2="'+(x1+4)+'" y1="'+ys(R.umbral)+'" y2="'+ys(R.umbral)+'" style="stroke:var(--accent);stroke-width:2;stroke-dasharray:6 4"/><text x="'+(x1+8)+'" y="'+(ys(R.umbral)-2)+'" style="fill:var(--accent);font-size:11px;font-weight:700">umbral</text><text x="'+(x1+8)+'" y="'+(ys(R.umbral)+11)+'" style="fill:var(--accent);font-size:11px;font-weight:700">'+R.umbral+' %</text>';
+    s+='<text x="'+x0+'" y="196" style="fill:var(--muted);font-size:10px">% de líneas cubiertas (los números son las filas de la tabla)</text>';
+    $('#m03b-svg').innerHTML=s;
+  }
+  function pintar(){
+    const filas=M.map(m=>Object.assign({},m,evaluar(m)));
+    grafica(filas);
+    $('#m03b-filas').innerHTML=filas.map((f,i)=>'<tr class="'+(f.sano?'sano':'malo')+'"><td><b>'+(i+1)+'.</b> '+f.t+'<br><span class="s">'+(f.sano?'sano':'con problema')+'</span></td><td class="'+(f.pasa?'p':'f')+'">'+(f.pasa?'pasa':'frena')+'</td><td>'+(f.mot.join('; ')||'—')+(f.avi.length?'<br><span class="s">solo aviso: '+f.avi.join(', ')+'</span>':'')+'</td></tr>').join('');
+    const pasan=filas.filter(f=>f.pasa).length, col=filas.filter(f=>f.pasa&&!f.sano), fre=filas.filter(f=>!f.pasa&&f.sano);
+    let m='<b>Pasan '+pasan+' de 9.</b> ';
+    if(!col.length&&!fre.length) m+='<span class="ok">La compuerta separa bien: pasan los dos cambios sanos y se frenan los siete con problemas.</span>';
+    if(col.length) m+='<span class="warn">'+(col.length===1?'Se coló 1 cambio':'Se colaron '+col.length+' cambios')+' con problemas: '+col.map(f=>'«'+f.t+'»').join(', ')+'.</span> ';
+    if(fre.length) m+='<span class="warn">Frenaste '+fre.length+' sano'+(fre.length>1?'s':'')+': '+fre.map(f=>'«'+f.t+'»').join(', ')+'.</span> Una compuerta demasiado estricta también cuesta: el equipo aprende a saltársela.';
+    if(R.umbral>92) m+=' Ningún cambio llega a esa cobertura: la 1.4.0 tiene 92,23 % y el cambio bueno 92,55 %.';
+    if(R.umbral<75) m+=' Con este umbral, saltar siete pruebas ya no se nota: la cobertura del cambio malo es 74,84 %.';
+    $('#m03b-out').innerHTML=m;
+  }
+  $('#m03b-umbral').addEventListener('input',e=>{R.umbral=Number(e.target.value);$('#m03b-uv').textContent=R.umbral+' %';pintar();});
+  function grupo(id,clave,attr){$(id).addEventListener('click',e=>{const b=e.target.closest('button'); if(!b) return; R[clave]=b.dataset[attr]; raiz.querySelectorAll(id+' button').forEach(x=>x.setAttribute('aria-pressed',x===b)); pintar();});}
+  grupo('#m03b-sev','desde','s'); grupo('#m03b-sec','sec','v'); grupo('#m03b-ana','ana','v');
+  pintar();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,552 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Contenedores · DevOps · DevOps</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="El camino de un cambio desde el commit hasta producción: Git, integración continua, contenedores, Kubernetes, despliegue continuo, infraestructura como código, nube, observabilidad y SRE, con artefactos firmados y verificados en el pipeline.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="contenedores">
+<header class="topbar"><a class="brand" href="index.html">Dev<b>Ops</b></a><span class="eyebrow">Curso visual e interactivo · Desarrollo de software</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 04 DE 12</span><h1>Contenedores: imágenes, capas y Docker Compose</h1><p class="lede">La versión 1.5.0 del servicio de pedidos pasó el pipeline. Ahora Gonzalo Zambrano tiene que entregarla de una forma que corra igual en la computadora de Diego, en pruebas y en producción. Este capítulo abre un contenedor por dentro: en qué se diferencia de una máquina virtual, los espacios de nombres y los cgroups del kernel que lo sostienen, el Dockerfile y las capas con su digest, la caché que decide qué se reconstruye, la construcción en varias etapas sobre una imagen mínima, los registros y sus etiquetas, y Docker Compose para levantar el servicio con su base de datos. Sin instalar Docker: lo que corres es un constructor didáctico en Node que arma la imagen con el formato de la OCI, y curl contra un registro público.</p></header>
+<section><h2>«En mi máquina funciona»: el problema</h2><div class="prose"><p>El <a href="03-integracion-continua.html">capítulo 3</a> terminó con la versión 1.5.0 del servicio de pedidos en verde: Diego Paz agregó el filtro <code>?canal=web|app</code>, las pruebas pasaron y el pipeline guardó el artefacto. Hasta hoy, la 1.4.0 corre en tres servidores que alguien preparó a mano: instaló Node, copió la carpeta y dejó un servicio del sistema que la arranca. Gonzalo Zambrano, el ingeniero de plataforma de Tienda Ejemplo, sabe qué puede salir mal.</p><p>En la computadora de Diego hay Node 24; en los servidores, Node 22, y nadie recuerda qué versión exacta. Uno de los tres tiene una actualización de seguridad del sistema que los otros no. La variable <code>PUERTO</code> está en un archivo de configuración que existe en producción pero no en pruebas. Cada diferencia es una oportunidad para la frase más temida de la operación: «en mi máquina funciona».</p></div><div class="analogia"><b>Imagínalo así</b><p>Antes de los contenedores de carga, cada barco se cargaba bulto por bulto: sacos, barriles y cajas de todos los tamaños, acomodados a mano en cada puerto. El contenedor estandarizado cambió la pregunta: al barco, al tren y al camión no les importa qué hay adentro, solo que la caja tenga las medidas y los enganches de siempre. Un contenedor de software hace lo mismo con un programa: lo que va adentro (el servicio, Node, las bibliotecas) viaja cerrado, y cualquier máquina que sepa mover la caja estándar lo corre igual.</p></div><div class="prose"><p>Un <b>contenedor</b> (<i>container</i>) es un programa que corre aislado del resto de la máquina, con sus propios archivos, su propia red y sus límites de memoria y CPU, pero sin una máquina virtual completa debajo. Lo que se entrega no es el contenedor sino su molde: la <b>imagen</b> (<i>image</i>), un paquete inmutable con el servicio y todo lo que necesita para correr. De una imagen salen tantos contenedores como haga falta, en la computadora de Diego, en el pipeline o en producción, y todos arrancan con exactamente los mismos archivos.</p><p>La herramienta que hizo popular esta idea es <b>Docker</b>, que Solomon Hykes, de la empresa dotCloud, mostró en la conferencia PyCon de marzo de 2013. En 2015, Docker, CoreOS y otras empresas fundaron la <b>OCI</b> (<i>Open Container Initiative</i>, iniciativa de contenedores abiertos), dentro de la Linux Foundation, para que el formato no dependiera de un producto. Sus tres especificaciones (imágenes, entorno de ejecución y distribución) hacen que una imagen construida con Docker la corran containerd, CRI-O, Podman y Kubernetes.</p><p>Los archivos de Docker y Compose del capítulo están en el proyecto, para leer, pero no te pide instalarlos: lo que corres es Node y <code>curl</code>. El proyecto se descarga de <code>https://aaramirez.github.io/devops/pedidos-devops.zip</code>; la carpeta del capítulo es <code>cap04_contenedores/</code>.</p></div></section>
+<section><h2>Contenedores frente a máquinas virtuales</h2><div class="prose"><p>La solución clásica al «en mi máquina funciona» fue la <b>máquina virtual</b> (<i>virtual machine</i>, VM): un programa llamado <b>hipervisor</b> (<i>hypervisor</i>) reparte el hardware de un servidor entre varias computadoras de mentira, y cada una arranca su propio sistema operativo completo, con su propio <b>kernel</b> (el núcleo del sistema operativo, el que maneja la memoria, los procesos y los dispositivos). Funciona, pero cada una carga un sistema operativo entero, que ocupa gigabytes, tarda en arrancar y hay que mantener actualizado.</p><p>Un contenedor no trae kernel. Es un proceso más del sistema operativo anfitrión, al que el kernel de Linux le pone anteojeras (solo ve sus propios archivos, procesos y red) y un cinturón (no puede pasarse de cierta memoria o CPU). Arranca lo que tarda en arrancar el programa, porque no hay sistema que bootear, y la imagen lleva solo lo que el programa necesita por encima del kernel.</p></div><div class="analogia"><b>Imagínalo así</b><p>Una máquina virtual es una casa: tiene sus propios cimientos, su techo y su conexión a la red de agua. Un contenedor es un apartamento en un edificio: comparte los cimientos y las tuberías con los vecinos, pero tiene su puerta con llave y su propio medidor. Construir un apartamento es mucho más rápido que una casa; a cambio, si los cimientos fallan, fallan para todos.</p></div><figure class="fig fig-capas" id="04-diagrama-1"><div class="lienzo"><svg viewBox="0 0 900 412" style="min-width:760px" role="img" aria-label="Máquinas virtuales frente a contenedores. A la izquierda, tres máquinas virtuales sobre un hipervisor y el hardware del servidor: cada una lleva su propio kernel invitado, su sistema operativo invitado, sus bibliotecas, Node 22 y el servicio de pedidos. A la derecha, tres contenedores sobre un motor de contenedores, un solo kernel de Linux anfitrión con espacios de nombres y cgroups, y el mismo hardware: cada contenedor lleva solo sus bibliotecas, Node 22 y el servicio, y es un proceso del kernel anfitrión. Abajo, la nota: en Windows y macOS, Docker Desktop corre los contenedores de Linux dentro de una máquina virtual con Linux.">
+<rect x="10" y="10" width="430" height="370" rx="10" class="d-sis"/>
+<rect x="460" y="10" width="430" height="370" rx="10" class="d-inet"/>
+<text x="24" y="32" class="t t-b">Máquinas virtuales</text>
+<text x="474" y="32" class="t t-b">Contenedores</text>
+<g class="t t-s" text-anchor="middle">
+
+<rect x="24" y="44" width="128" height="234" rx="8" class="caja"/>
+<rect x="160" y="44" width="128" height="234" rx="8" class="caja"/>
+<rect x="296" y="44" width="128" height="234" rx="8" class="caja"/>
+<text x="88" y="61" class="t t-xs t-m">MÁQUINA VIRTUAL</text><text x="224" y="61" class="t t-xs t-m">MÁQUINA VIRTUAL</text><text x="360" y="61" class="t t-xs t-m">MÁQUINA VIRTUAL</text>
+<rect x="32" y="68" width="112" height="34" rx="5" class="c-apl"/><text x="88" y="89">pedidos</text>
+<rect x="168" y="68" width="112" height="34" rx="5" class="c-apl"/><text x="224" y="89">pedidos</text>
+<rect x="304" y="68" width="112" height="34" rx="5" class="c-apl"/><text x="360" y="89">pedidos</text>
+<rect x="32" y="110" width="112" height="34" rx="5" class="c-tra"/><text x="88" y="131">Node 22</text>
+<rect x="168" y="110" width="112" height="34" rx="5" class="c-tra"/><text x="224" y="131">Node 22</text>
+<rect x="304" y="110" width="112" height="34" rx="5" class="c-tra"/><text x="360" y="131">Node 22</text>
+<rect x="32" y="152" width="112" height="34" rx="5" class="c-red"/><text x="88" y="173">bibliotecas</text>
+<rect x="168" y="152" width="112" height="34" rx="5" class="c-red"/><text x="224" y="173">bibliotecas</text>
+<rect x="304" y="152" width="112" height="34" rx="5" class="c-red"/><text x="360" y="173">bibliotecas</text>
+<rect x="32" y="194" width="112" height="34" rx="5" class="c-enl"/><text x="88" y="215">SO invitado</text>
+<rect x="168" y="194" width="112" height="34" rx="5" class="c-enl"/><text x="224" y="215">SO invitado</text>
+<rect x="304" y="194" width="112" height="34" rx="5" class="c-enl"/><text x="360" y="215">SO invitado</text>
+<rect x="32" y="236" width="112" height="34" rx="5" class="c-fis"/><text x="88" y="257" class="t t-s t-b k-fis">kernel invitado</text>
+<rect x="168" y="236" width="112" height="34" rx="5" class="c-fis"/><text x="224" y="257" class="t t-s t-b k-fis">kernel invitado</text>
+<rect x="304" y="236" width="112" height="34" rx="5" class="c-fis"/><text x="360" y="257" class="t t-s t-b k-fis">kernel invitado</text>
+<rect x="24" y="286" width="400" height="40" rx="6" class="caja"/><text x="224" y="310">hipervisor (reparte el hardware entre las máquinas)</text>
+<rect x="24" y="334" width="400" height="38" rx="6" class="caja"/><text x="224" y="357" class="t t-s t-b">hardware del servidor</text>
+
+<rect x="474" y="86" width="128" height="192" rx="8" class="caja" style="stroke-dasharray:5 3"/>
+<rect x="610" y="86" width="128" height="192" rx="8" class="caja" style="stroke-dasharray:5 3"/>
+<rect x="746" y="86" width="128" height="192" rx="8" class="caja" style="stroke-dasharray:5 3"/>
+<text x="538" y="103" class="t t-xs t-m">CONTENEDOR</text><text x="674" y="103" class="t t-xs t-m">CONTENEDOR</text><text x="810" y="103" class="t t-xs t-m">CONTENEDOR</text>
+<rect x="482" y="110" width="112" height="34" rx="5" class="c-apl"/><text x="538" y="131">pedidos</text>
+<rect x="618" y="110" width="112" height="34" rx="5" class="c-apl"/><text x="674" y="131">pedidos</text>
+<rect x="754" y="110" width="112" height="34" rx="5" class="c-apl"/><text x="810" y="131">pedidos</text>
+<rect x="482" y="152" width="112" height="34" rx="5" class="c-tra"/><text x="538" y="173">Node 22</text>
+<rect x="618" y="152" width="112" height="34" rx="5" class="c-tra"/><text x="674" y="173">Node 22</text>
+<rect x="754" y="152" width="112" height="34" rx="5" class="c-tra"/><text x="810" y="173">Node 22</text>
+<rect x="482" y="194" width="112" height="34" rx="5" class="c-red"/><text x="538" y="215">bibliotecas</text>
+<rect x="618" y="194" width="112" height="34" rx="5" class="c-red"/><text x="674" y="215">bibliotecas</text>
+<rect x="754" y="194" width="112" height="34" rx="5" class="c-red"/><text x="810" y="215">bibliotecas</text>
+<text x="538" y="252" class="t t-xs t-m">UN PROCESO</text><text x="674" y="252" class="t t-xs t-m">UN PROCESO</text><text x="810" y="252" class="t t-xs t-m">UN PROCESO</text>
+<rect x="474" y="286" width="400" height="40" rx="6" class="caja"/><text x="674" y="303">motor de contenedores</text><text x="674" y="318" class="t t-xs t-m">CONTAINERD Y RUNC, CRI-O, PODMAN</text>
+<rect x="474" y="334" width="400" height="38" rx="6" class="c-fis"/><text x="674" y="350" class="t t-s t-b k-fis">un solo kernel de Linux anfitrión</text><text x="674" y="364" class="t t-xs">CON ESPACIOS DE NOMBRES Y CGROUPS, SOBRE EL HARDWARE</text>
+</g>
+<text x="450" y="402" class="t t-s t-m" text-anchor="middle">En Windows y macOS, Docker Desktop corre los contenedores de Linux dentro de una máquina virtual con Linux.</text>
+</svg></div><figcaption><b>Máquinas virtuales frente a contenedores.</b> Dos pilas sobre el mismo hardware. A la izquierda, tres máquinas virtuales sobre un hipervisor: cada una repite el sistema operativo invitado y el kernel invitado (en verde y naranja) antes de llegar a las bibliotecas, Node 22 y el servicio de pedidos. A la derecha, tres contenedores sobre un motor de contenedores y un solo kernel de Linux: cada uno lleva solo sus bibliotecas, Node 22 y el servicio, y para el kernel es un proceso más. Abajo, la nota que explica por qué Docker Desktop necesita una máquina virtual en Windows y en macOS.</figcaption></figure><div class="prose"><p>Esa diferencia tiene tres consecuencias que conviene tener claras:</p><ul><li><b>El kernel es del anfitrión.</b> Un contenedor de Linux necesita un kernel de Linux. En Windows y en macOS, Docker Desktop y Podman crean una máquina virtual pequeña con Linux y corren los contenedores adentro; en Windows también puede ser WSL 2, el subsistema de Windows para Linux.</li><li><b>El aislamiento es más delgado.</b> Entre dos máquinas virtuales está el hipervisor; entre dos contenedores, solo el kernel compartido. Un error del kernel puede dejar que un proceso se escape de su contenedor. Por eso en la nube los contenedores de clientes distintos suelen ir en máquinas virtuales distintas, y existen híbridos como gVisor o Kata Containers, que ponen una capa más entre el contenedor y el kernel.</li><li><b>No se elige uno u otro.</b> En producción, los contenedores corren casi siempre dentro de máquinas virtuales: la VM reparte el hardware del proveedor de nube y los contenedores reparten la VM entre servicios. Eso se verá en el <a href="08-la-nube.html">capítulo 8</a>.</li></ul><p>Debajo de <code>docker</code> hay dos piezas que reaparecen en Kubernetes. El <b>motor de contenedores</b> (<i>container engine</i>) es lo que recibe la orden «corre esta imagen»: Docker Engine, Podman o containerd. Debajo de él, un <b>entorno de ejecución de bajo nivel</b> (<i>low-level runtime</i>), casi siempre <b>runc</b>, que Docker donó a la OCI en 2015, es el que le pide al kernel que cree el proceso aislado. Kubernetes habla con containerd o con CRI-O, no con Docker.</p></div></section>
+<section><h2>Por dentro: espacios de nombres y cgroups del kernel</h2><div class="prose"><p>Linux no tiene una llamada «crea un contenedor». Tiene dos mecanismos independientes, y un contenedor es un proceso al que se le aplican los dos.</p><p>El primero son los <b>espacios de nombres</b> (<i>namespaces</i>). Un espacio de nombres le da a un grupo de procesos su propia copia de algo que normalmente es de toda la máquina. Hay ocho, según la página de manual <code>namespaces(7)</code>:</p><ul><li><b>pid</b>: los números de proceso. Dentro del contenedor, el servicio es el proceso 1.</li><li><b>net</b>: las interfaces, las IP, las rutas y los puertos. Cada contenedor puede usar el 8000 sin chocar.</li><li><b>mnt</b>: los puntos de montaje. La raíz <code>/</code> son los archivos de la imagen.</li><li><b>uts</b>: el nombre de la máquina (<i>hostname</i>).</li><li><b>ipc</b>: la memoria compartida entre procesos.</li><li><b>user</b>: los usuarios y grupos. Un proceso puede ser root (0) adentro y un usuario sin privilegios afuera.</li><li><b>cgroup</b>: la vista de los cgroups.</li><li><b>time</b>: los relojes de arranque del sistema.</li></ul><p>El segundo son los <b>cgroups</b> (<i>control groups</i>, grupos de control), que entraron en Linux 2.6.24 y tienen una segunda versión, cgroups v2, desde Linux 4.5. Un cgroup agrupa procesos y les pone límites y cuentas: cuánta memoria pueden usar (<code>memory.max</code>), cuánta CPU (<code>cpu.max</code>) y cuántos procesos pueden crear (<code>pids.max</code>), entre otros. Si el servicio se pasa de la memoria, el kernel lo mata (el famoso <i>OOM kill</i>, por <i>out of memory</i>); si quiere más CPU de la permitida, el kernel lo frena, sin matarlo. Esos límites son los que Kubernetes llama <code>limits</code> en el <a href="05-kubernetes.html">capítulo 5</a>.</p></div><figure class="fig fig-esquema" id="04-diagrama-2"><div class="lienzo"><svg viewBox="0 0 900 440" style="min-width:760px" role="img" aria-label="Espacios de nombres y cgroups. Arriba a la izquierda, dos contenedores sobre el mismo kernel y lo que ve cada uno: el contenedor pedidos ve su proceso node como PID 1, su propio nombre de máquina, su interfaz de red con la IP 172.18.0.3 y el puerto 8000, sus archivos en /app y el usuario 65532; el contenedor base-de-datos ve a postgres como PID 1, su nombre, la IP 172.18.0.2 con el puerto 5432 y sus archivos en /var/lib/postgresql. Debajo, los ocho espacios de nombres de Linux y lo que aísla cada uno: pid, net, mnt, uts, ipc, user, cgroup y time. A la derecha, el cgroup del contenedor pedidos con tres límites de ejemplo y su uso: memoria 48 de 256 MiB, CPU 0,2 de 0,5 y procesos 12 de 100. Abajo, una franja: un solo kernel de Linux crea los espacios con clone y unshare y aplica los límites del cgroup.">
+<rect x="10" y="10" width="560" height="350" rx="10" class="d-sis"/>
+<text x="24" y="32" class="t t-b">Espacios de nombres: qué ve cada proceso</text>
+<rect x="24" y="46" width="262" height="160" rx="8" class="caja"/>
+<rect x="296" y="46" width="262" height="160" rx="8" class="caja"/>
+<rect x="24" y="46" width="262" height="28" rx="8" class="c-apl"/><text x="36" y="65" class="t t-s t-b k-apl">contenedor pedidos</text>
+<rect x="296" y="46" width="262" height="28" rx="8" class="c-tra"/><text x="308" y="65" class="t t-s t-b k-tra">contenedor base-de-datos</text>
+<g class="t t-s t-mono">
+<text x="36" y="96">PID 1: node servidor.mjs</text>
+<text x="36" y="118">hostname: pedidos</text>
+<text x="36" y="140">red: eth0 172.18.0.3:8000</text>
+<text x="36" y="162">archivos: /app (de la imagen)</text>
+<text x="36" y="184">usuario: 65532</text>
+<text x="308" y="96">PID 1: postgres</text>
+<text x="308" y="118">hostname: base-de-datos</text>
+<text x="308" y="140">red: eth0 172.18.0.2:5432</text>
+<text x="308" y="162">archivos: /var/lib/postgresql</text>
+<text x="308" y="184">usuario: postgres</text>
+</g>
+<text x="24" y="232" class="t t-xs t-m">LOS OCHO ESPACIOS DE NOMBRES DE LINUX (NAMESPACES(7))</text>
+<g class="t t-s">
+<text x="24" y="256"><tspan class="t-mono t-b">pid</tspan>   números de proceso</text>
+<text x="24" y="280"><tspan class="t-mono t-b">net</tspan>   interfaces, IP y puertos</text>
+<text x="24" y="304"><tspan class="t-mono t-b">mnt</tspan>   puntos de montaje y archivos</text>
+<text x="24" y="328"><tspan class="t-mono t-b">uts</tspan>   nombre de la máquina</text>
+<text x="296" y="256"><tspan class="t-mono t-b">ipc</tspan>   memoria compartida y colas</text>
+<text x="296" y="280"><tspan class="t-mono t-b">user</tspan>   usuarios: root adentro no es root afuera</text>
+<text x="296" y="304"><tspan class="t-mono t-b">cgroup</tspan>   la vista de los cgroups</text>
+<text x="296" y="328"><tspan class="t-mono t-b">time</tspan>   relojes de arranque</text>
+</g>
+<rect x="584" y="10" width="306" height="350" rx="10" class="d-inet"/>
+<text x="598" y="32" class="t t-b">Cgroups: cuánto puede usar</text>
+<text x="598" y="52" class="t t-xs t-m">EL CGROUP DE PEDIDOS · VALORES DE EJEMPLO</text>
+<g class="t t-s">
+<text x="598" y="84">memoria (memory.max)</text><text x="876" y="84" text-anchor="end" class="t-mono">48 / 256 MiB</text>
+<rect x="598" y="92" width="278" height="18" rx="4" class="caja"/><rect x="598" y="92" width="52" height="18" rx="4" class="c-apl"/>
+<text x="598" y="144">CPU (cpu.max)</text><text x="876" y="144" text-anchor="end" class="t-mono">0,2 / 0,5 CPU</text>
+<rect x="598" y="152" width="278" height="18" rx="4" class="caja"/><rect x="598" y="152" width="111" height="18" rx="4" class="c-apl"/>
+<text x="598" y="204">procesos (pids.max)</text><text x="876" y="204" text-anchor="end" class="t-mono">12 / 100</text>
+<rect x="598" y="212" width="278" height="18" rx="4" class="caja"/><rect x="598" y="212" width="33" height="18" rx="4" class="c-apl"/>
+<text x="598" y="262">Si pasa la memoria: el kernel mata</text>
+<text x="598" y="280">el proceso (OOM). Si pasa la CPU:</text>
+<text x="598" y="298">el kernel lo frena, no lo mata.</text>
+<text x="598" y="330" class="t t-xs t-m">ARCHIVOS EN /SYS/FS/CGROUP/…</text>
+</g>
+<rect x="10" y="374" width="880" height="56" rx="10" class="c-fis"/>
+<text x="450" y="398" class="t t-b k-fis" text-anchor="middle">Un solo kernel de Linux</text>
+<text x="450" y="418" class="t t-s" text-anchor="middle">crea los espacios de nombres con clone() y unshare(), y aplica los límites del cgroup a todos los procesos de cada contenedor</text>
+</svg></div><figcaption><b>Espacios de nombres y cgroups.</b> Arriba a la izquierda, dos contenedores sobre el mismo kernel y lo que ve cada uno: <code>pedidos</code> ve a <code>node servidor.mjs</code> como su proceso 1, su propio nombre, su interfaz con la IP 172.18.0.3 y el puerto 8000, sus archivos en <code>/app</code> y el usuario 65532; <code>base-de-datos</code> ve a <code>postgres</code> como su proceso 1 y su propia IP con el puerto 5432. Debajo, los ocho espacios de nombres y lo que aísla cada uno. A la derecha, el cgroup de <code>pedidos</code> con tres límites de ejemplo y lo que usa de cada uno. Abajo, la franja roja: un solo kernel crea los espacios con las llamadas <code>clone()</code> y <code>unshare()</code> y aplica los límites.</figcaption></figure><div class="prose"><p>El motor aplica además las <b>capacidades</b> (<i>capabilities</i>), que parten los poderes de root y le quitan al contenedor los que no necesita, y <b>seccomp</b>, un filtro de llamadas al sistema. Para los archivos usa un <b>sistema de archivos de unión</b> (<i>union filesystem</i>), casi siempre <b>OverlayFS</b>, que apila las capas de la imagen de solo lectura y pone encima una capa escribible propia de cada contenedor; lo que el contenedor escribe ahí se pierde cuando se borra. Cómo funcionan por dentro del kernel es tema de <a href="https://aaramirez.github.io/sistemas-operativos/temario.html" target="_blank" rel="noopener">Sistemas operativos</a>.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Los espacios de nombres y el cgroup de un proceso</h3></div><p>Vas a mirar, sin cambiar nada, los espacios de nombres y el cgroup de tu terminal y de un proceso de Node. Solo funciona en Linux (o dentro de WSL en Windows), porque son del kernel de Linux; en Windows y macOS el script del proyecto te explica por qué no hay nada que mirar. Desde la carpeta <code>pedidos-devops</code>:</p><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win mac">Windows y macOS</button><button type="button" role="tab" data-so="linux">Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win mac"><div class="cmd-l"><code>node cap04_contenedores/proceso.mjs</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="linux"><div class="cmd-l"><code>ls -l /proc/self/ns</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>cat /proc/self/cgroup</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>lsns</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap04_contenedores/proceso.mjs</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps"><li><span>En <code>ls -l /proc/self/ns</code>, cada línea es un enlace como <code>net -&gt; 'net:[4026531840]'</code>. El número entre corchetes identifica el espacio de nombres.</span></li><li><span>En la salida de <code>proceso.mjs</code>, mira la ruta del cgroup y los tres límites.</span></li></ol><p><b>Qué observar:</b> todos los procesos de tu sesión comparten los mismos números de espacio de nombres: corren directo en el sistema, no en un contenedor. <code>cat /proc/self/cgroup</code> muestra, con cgroups v2, una sola línea que empieza con <code>0::</code> seguida de la ruta, por ejemplo dentro de <code>user.slice</code>; <code>proceso.mjs</code> termina con «No hay pistas de contenedor» y, casi siempre, «sin límite» en memoria y procesos. Dentro de un contenedor, los números serían otros, la ruta del cgroup nombraría al motor (<code>docker</code>, <code>containerd</code>, <code>kubepods</code>) y aparecerían los límites que le pusieron. Los números y las rutas cambian de una máquina a otra.</p></div></section>
+<section><h2>Imágenes y capas: el <code>Dockerfile</code></h2><div class="prose"><p>Una imagen no es un solo archivo. Según la especificación de imágenes de la OCI, tiene tres partes:</p><ul><li>las <b>capas</b> (<i>layers</i>): cada una es un archivo <code>tar</code> con los archivos que esa capa agrega o cambia respecto de las de abajo. Para borrar un archivo de una capa inferior, la de arriba lleva una marca especial llamada <i>whiteout</i> (un archivo vacío con el prefijo <code>.wh.</code>);</li><li>la <b>configuración</b> (<i>config</i>): un JSON con lo que hace falta para correr la imagen (el comando, las variables de entorno, el usuario, el directorio de trabajo, los puertos) y la lista de capas en orden;</li><li>el <b>manifiesto</b> (<i>manifest</i>): otro JSON que dice qué configuración y qué capas forman la imagen, cada una con su tamaño y su <b>digest</b>.</li></ul><p>El digest es la pieza clave. Es el resumen SHA-256 del contenido, escrito como <code>sha256:</code> y 64 caracteres hexadecimales. Si cambia un solo byte de una capa, cambia su digest; si dos imágenes tienen una capa idéntica, tienen el mismo digest y se guarda una sola vez. Por eso se dice que las imágenes son <b>direccionables por contenido</b> (<i>content-addressable</i>): cada pieza se pide por lo que es, no por cómo se llama.</p><p>Las capas se escriben con un <b>Dockerfile</b>, una receta de texto donde cada línea es una instrucción. <code>FROM</code> dice sobre qué imagen se empieza (la <b>imagen base</b>); <code>COPY</code> trae archivos del <b>contexto de construcción</b> (<i>build context</i>, la carpeta que se le pasa a <code>docker build</code>); <code>RUN</code> ejecuta un comando dentro de la imagen a medio construir; y <code>ENV</code>, <code>USER</code>, <code>EXPOSE</code>, <code>CMD</code> y las demás solo cambian la configuración. Como dice la documentación de Docker, solo las instrucciones que cambian archivos (<code>COPY</code>, <code>ADD</code> y <code>RUN</code>) crean una capa. Lo que no debe entrar al contexto se excluye con un archivo <b><code>.dockerignore</code></b>, con patrones como los de la terminal.</p></div><figure class="fig fig-capas" id="04-diagrama-3"><div class="lienzo"><svg viewBox="0 0 900 420" style="min-width:780px" role="img" aria-label="Del Dockerfile a las capas de la imagen. A la izquierda, las líneas de la etapa final del Dockerfile. Cada COPY apunta con una flecha a la capa que crea, en la pila del centro: abajo, la base distroless de Node 22 con 22 capas y 54,7 MB comprimida; encima, la capa de los datos, sha256 8537ac4eb4d1 de 6,1 kB; la de package.json, 58c18aa76b8b de 3,1 kB; la del servicio, cea217a2c5e8 de 21,5 kB; y arriba la configuración, que no es una capa: ENV, USER, EXPOSE, HEALTHCHECK, ENTRYPOINT y CMD. A la derecha, qué pasa al cambiar servidor.mjs: las dos primeras capas salen de la caché y solo la del servicio se construye, con el digest nuevo d22da9ff0b41. Abajo, la regla: cuando una instrucción no sale de la caché, todas las que vienen después tampoco.">
+<defs><marker id="m04d3-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<rect x="10" y="10" width="330" height="360" rx="10" class="caja"/>
+<text x="24" y="32" class="t t-b">Dockerfile (etapa final)</text>
+<g class="t t-s t-mono">
+<text x="24" y="60">FROM distroless/nodejs22:nonroot</text>
+<text x="24" y="84">WORKDIR /app</text>
+<text x="24" y="122" class="t-b">COPY --from=pruebas … datos/</text>
+<text x="24" y="170" class="t-b">COPY --from=pruebas … package.json</text>
+<text x="24" y="218" class="t-b">COPY --from=pruebas … servidor.mjs</text>
+<text x="24" y="262">ARG VERSION · LABEL · ENV</text>
+<text x="24" y="286">USER 65532:65532</text>
+<text x="24" y="310">EXPOSE 8000 · HEALTHCHECK</text>
+<text x="24" y="334">ENTRYPOINT · CMD</text>
+</g>
+<text x="24" y="358" class="t t-xs t-m">SOLO COPY Y RUN CREAN CAPAS</text>
+<g class="t t-s" text-anchor="middle">
+<rect x="380" y="246" width="250" height="96" rx="6" class="caja" style="stroke-dasharray:5 3"/>
+<text x="505" y="272" class="t t-s t-b">configuración (no es capa)</text>
+<text x="505" y="292">Env, User, ExposedPorts,</text>
+<text x="505" y="308">Healthcheck, Entrypoint, Cmd</text>
+<text x="505" y="328" class="t t-xs t-m">UN ARCHIVO JSON APARTE</text>
+<rect x="380" y="198" width="250" height="38" rx="6" class="c-apl"/><text x="505" y="214" class="t t-s t-b k-apl">capa 3 · servicio</text><text x="505" y="229" class="t-mono">cea217a2c5e8 · 21,5 kB</text>
+<rect x="380" y="150" width="250" height="38" rx="6" class="c-apl"/><text x="505" y="166" class="t t-s t-b k-apl">capa 2 · package.json</text><text x="505" y="181" class="t-mono">58c18aa76b8b · 3,1 kB</text>
+<rect x="380" y="102" width="250" height="38" rx="6" class="c-apl"/><text x="505" y="118" class="t t-s t-b k-apl">capa 1 · datos</text><text x="505" y="133" class="t-mono">8537ac4eb4d1 · 6,1 kB</text>
+<rect x="380" y="40" width="250" height="52" rx="6" class="c-fis"/><text x="505" y="60" class="t t-s t-b k-fis">base: distroless Node 22</text><text x="505" y="78">22 capas · 54,7 MB comprimida</text>
+</g>
+<text x="505" y="30" class="t t-xs t-m" text-anchor="middle">LA IMAGEN, DE ABAJO ARRIBA ↑</text>
+<path d="M270 118H376" class="ln" marker-end="url(#m04d3-a)"/>
+<path d="M300 166H376" class="ln" marker-end="url(#m04d3-a)"/>
+<path d="M300 214H376" class="ln" marker-end="url(#m04d3-a)"/>
+<path d="M240 66C300 66 330 66 376 66" class="ln ln-d" marker-end="url(#m04d3-a)"/>
+<rect x="650" y="10" width="240" height="360" rx="10" class="d-oper"/>
+<text x="664" y="32" class="t t-b">Si cambias servidor.mjs</text>
+<g class="t t-s">
+<rect x="664" y="102" width="212" height="38" rx="6" style="fill:var(--good-soft);stroke:var(--good)"/><text x="676" y="125">capa 1 · de la caché</text>
+<rect x="664" y="150" width="212" height="38" rx="6" style="fill:var(--good-soft);stroke:var(--good)"/><text x="676" y="173">capa 2 · de la caché</text>
+<rect x="664" y="198" width="212" height="38" rx="6" style="fill:var(--warm-soft);stroke:var(--warm)"/><text x="676" y="214" class="t t-s t-b">capa 3 · construida</text><text x="676" y="229" class="t-mono">d22da9ff0b41 · 21,5 kB</text>
+<text x="664" y="270">Se sube al registro solo</text>
+<text x="664" y="288">la capa nueva: 21,5 kB.</text>
+<text x="664" y="314">La base y las otras dos ya</text>
+<text x="664" y="332">están allá con su digest.</text>
+</g>
+<text x="450" y="400" class="t t-s" text-anchor="middle">La regla de la caché: cuando una instrucción no sale de la caché, todas las que vienen después en la etapa tampoco.</text>
+</svg></div><figcaption><b>Del Dockerfile a las capas de la imagen.</b> A la izquierda, las líneas de la etapa final del Dockerfile del capítulo. Cada <code>COPY</code> apunta a la capa que crea en la pila del centro, que se lee de abajo arriba: la base distroless de Node 22 (22 capas, 54,7 MB comprimida), la capa de los datos, la de <code>package.json</code> y la del servicio, cada una con su digest corto y su tamaño, tal como las da el constructor del proyecto. Arriba, punteada, la configuración: no es una capa sino un JSON aparte. A la derecha, qué pasa si cambias <code>servidor.mjs</code>: las dos capas de abajo salen de la caché (en verde) y solo la del servicio se construye (en naranja), con un digest nuevo.</figcaption></figure><div class="prose"><h3>La caché: qué se reconstruye cuando cambias algo</h3><p>Docker guarda cada capa en una <b>caché de construcción</b> (<i>build cache</i>) y, en la construcción siguiente, revisa instrucción por instrucción si puede reusar la que ya tiene. Las reglas, según su documentación:</p><ol class="steps"><li><span>Para <code>COPY</code> y <code>ADD</code>, compara una suma de control del contenido y los permisos de los archivos copiados. <b>La fecha de modificación no cuenta</b>: guardar un archivo sin cambiarlo no rompe la caché.</span></li><li><span>Para <code>RUN</code>, compara el texto del comando, no su resultado. <code>RUN apk add curl</code> sale de la caché aunque haya una versión nueva de curl.</span></li><li><span><b>Cuando una instrucción no sale de la caché, ninguna de las siguientes sale.</b> Cada capa se apoya en la de abajo, así que todo lo que viene después se rehace.</span></li></ol><p>La tercera regla es la que define cómo se ordena un Dockerfile: <b>lo que casi nunca cambia, arriba; lo que cambia en cada versión, abajo</b>. En el servicio de pedidos, los datos de ejemplo casi no cambian, <code>package.json</code> cambia en cada versión (el número) y <code>servidor.mjs</code> cambia en cada función nueva. Con dependencias, el patrón clásico es copiar <code>package.json</code> y su archivo de bloqueo, instalar, y solo después copiar el código.</p></div><div class="lab" id="04-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Construye una imagen capa por capa: cambia una línea del Dockerfile y mira qué capas se reconstruyen</h3></div><p class="hint">Elige qué cambias (<code>servidor.mjs</code>, su prueba, los datos, <code>package.json</code>, la versión o la base) y el orden de los <code>COPY</code>, y mira en cada línea del Dockerfile si la capa sale de la caché o se construye, con su digest y su tamaño. Abajo, cuántas capas hay que subir al registro y si Docker vuelve a correr las pruebas.</p><style>
+[id="04-lab-1"] .c04a-fila{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}
+[id="04-lab-1"] .c04a-rot{font:700 .7rem var(--f-display);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+[id="04-lab-1"] .c04a-df{border:1.5px solid var(--line);border-radius:8px;background:var(--card);padding:6px;display:grid;gap:4px}
+[id="04-lab-1"] .c04a-etapa{font:700 .72rem var(--f-display);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:6px 4px 0}
+[id="04-lab-1"] .c04a-lin{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center;padding:5px 8px;border-radius:6px;border-left:4px solid var(--line);background:var(--paper)}
+[id="04-lab-1"] .c04a-lin code{font:500 .78rem var(--f-mono);overflow-wrap:anywhere;background:none;padding:0}
+[id="04-lab-1"] .c04a-det{grid-column:1/-1;font:500 .74rem var(--f-mono);color:var(--muted)}
+[id="04-lab-1"] .c04a-b{font:700 .68rem var(--f-display);letter-spacing:.05em;text-transform:uppercase;padding:2px 7px;border-radius:10px;white-space:nowrap}
+[id="04-lab-1"] .c04a-lin.cache{border-left-color:var(--good)} [id="04-lab-1"] .c04a-lin.cache .c04a-b{background:var(--good-soft);color:var(--good)}
+[id="04-lab-1"] .c04a-lin.hecha{border-left-color:var(--warm)} [id="04-lab-1"] .c04a-lin.hecha .c04a-b{background:var(--warm-soft);color:var(--warm)}
+[id="04-lab-1"] .c04a-lin.meta .c04a-b{background:var(--card);color:var(--muted);border:1px solid var(--line)}
+[id="04-lab-1"] .c04a-lin.conf{border-left-color:var(--accent)} [id="04-lab-1"] .c04a-lin.conf .c04a-b{background:var(--accent-soft);color:var(--accent)}
+[id="04-lab-1"] .readout.texto{display:block;line-height:1.55}
+</style>
+<p class="hint">Las capas, los tamaños y los digests son los que da el constructor didáctico del proyecto (<code>cap04_contenedores/construir.mjs</code>) con el Dockerfile del capítulo. El constructor no ejecuta RUN: aquí se marca cuándo Docker lo volvería a correr.</p>
+<div class="c04a-fila"><span class="c04a-rot">Qué cambias</span><span class="btns" id="c04a-cambio">
+<button type="button" data-c="nada" aria-pressed="true">Nada</button>
+<button type="button" data-c="servidor" aria-pressed="false">servidor.mjs</button>
+<button type="button" data-c="prueba" aria-pressed="false">servidor.test.mjs</button>
+<button type="button" data-c="datos" aria-pressed="false">tienda.json</button>
+<button type="button" data-c="paquete" aria-pressed="false">package.json</button>
+<button type="button" data-c="version" aria-pressed="false">VERSION=1.5.0</button>
+<button type="button" data-c="base" aria-pressed="false">la base final</button>
+</span></div>
+<div class="c04a-fila"><span class="c04a-rot">Orden de los COPY</span><span class="btns" id="c04a-orden">
+<button type="button" data-o="bueno" aria-pressed="true">datos, package.json, servicio</button>
+<button type="button" data-o="malo" aria-pressed="false">servicio, package.json, datos</button>
+</span></div>
+<div class="btns"><button type="button" class="primary" id="c04a-construir">Construir otra vez</button></div>
+<div class="c04a-df" id="c04a-df" aria-live="polite"></div>
+<div class="readout texto" id="c04a-out" aria-live="polite"></div></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>El constructor didáctico: capas, digests y caché</h3></div><p>Vas a construir la imagen del servicio con el constructor del proyecto, que lee el mismo <code>Dockerfile</code> del capítulo, arma cada capa como un <code>tar</code> con su digest SHA-256 y aplica las reglas de la caché. No usa Docker: solo Node. No ejecuta <code>RUN</code> ni descarga la imagen base; lo avisa al final. Desde la carpeta <code>pedidos-devops</code>:</p><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>node cap04_contenedores/construir.mjs</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap04_contenedores/construir.mjs</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap04_contenedores/construir.mjs --cambiar servicio/servidor.mjs</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap04_contenedores/construir.mjs --arg VERSION=1.5.0</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>Get-Content cap04_contenedores/dist/oci/index.json</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>tar -tvf (Get-ChildItem cap04_contenedores/dist/oci/blobs/sha256 | Sort-Object Length -Descending)[0].FullName</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>node cap04_contenedores/construir.mjs</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap04_contenedores/construir.mjs</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap04_contenedores/construir.mjs --cambiar servicio/servidor.mjs</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap04_contenedores/construir.mjs --arg VERSION=1.5.0</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>cat cap04_contenedores/dist/oci/index.json</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>tar -tvf "$(ls -S cap04_contenedores/dist/oci/blobs/sha256/* | head -1)"</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps"><li><span>Compara la primera construcción con la segunda: los estados y el digest del manifiesto.</span></li><li><span>La tercera simula una línea más al final de <code>servidor.mjs</code>, sin tocar el archivo.</span></li><li><span>En <code>index.json</code>, busca la etiqueta; la última línea lista el contenido de la capa más grande.</span></li></ol><p><b>Qué observar:</b> la primera construcción crea tres capas en la etapa final, <code>8537ac4eb4d1</code> (los datos, 6,1 kB), <code>58c18aa76b8b</code> (<code>package.json</code>, 3,1 kB) y <code>cea217a2c5e8</code> (el servicio, 21,5 kB), y termina con el manifiesto <code>sha256:5026c09a22df…</code>; las nueve instrucciones restantes no crean capa. La segunda sale entera <code>DE LA CACHÉ</code>, con el mismo manifiesto: misma entrada, misma imagen. La tercera reconstruye solo la capa del servicio, que pasa a <code>d22da9ff0b41</code>. Con <code>VERSION=1.5.0</code> no se construye ninguna capa: cambian la configuración y el manifiesto, y <code>index.json</code> dice <code>"org.opencontainers.image.ref.name": "1.5.0"</code>. El <code>tar -tvf</code> muestra <code>app/</code>, <code>app/servicio/</code> y <code>app/servicio/servidor.mjs</code>, con dueño 0/0 y la fecha del 1 de enero de 1970 (o el 31 de diciembre de 1969, según tu zona horaria): el constructor fija la fecha para que el mismo contenido dé siempre el mismo digest. Los digests son los de la máquina donde se escribió el curso; Docker daría otros, porque arma el tar con otros detalles y comprime las capas. <code>node cap04_contenedores/construir.mjs --limpiar</code> borra lo generado.</p></div></section>
+<section><h2>Construcción en varias etapas e imágenes mínimas</h2><div class="prose"><p>El Dockerfile de un servicio tiene dos trabajos que se estorban. Para construir y probar hacen falta herramientas: npm, una shell, a veces un compilador. Para correr en producción, no: cada herramienta de más es tamaño que viaja por la red y software que puede tener una vulnerabilidad. La <b>construcción en varias etapas</b> (<i>multi-stage build</i>) los separa: el Dockerfile tiene varios <code>FROM</code>, cada uno empieza una etapa con nombre, y la última copia de las anteriores solo lo que necesita con <code>COPY --from</code>.</p><p>Este es el Dockerfile del servicio de pedidos, en <code>cap04_contenedores/Dockerfile</code>, sin sus comentarios:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln"># syntax=docker/dockerfile:1</span>
+<span class="ln">FROM node:22.23.5-alpine3.25@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694 AS pruebas</span>
+<span class="ln">WORKDIR /app</span>
+<span class="ln">COPY datos/ datos/</span>
+<span class="ln">COPY package.json ./</span>
+<span class="ln">COPY servicio/ servicio/</span>
+<span class="ln">RUN ["node", "--test", "servicio/**/*.test.mjs"]</span>
+<span class="ln"></span>
+<span class="ln">FROM gcr.io/distroless/nodejs22-debian13:nonroot@sha256:c73ddeb03e1dc2d579aa111c83d6699c6b8b487e35c0c631d4a3a20229fc25ee AS final</span>
+<span class="ln">WORKDIR /app</span>
+<span class="ln">COPY --from=pruebas /app/datos/ datos/</span>
+<span class="ln">COPY --from=pruebas /app/package.json ./</span>
+<span class="ln">COPY --from=pruebas /app/servicio/servidor.mjs servicio/</span>
+<span class="ln">ARG VERSION=1.4.0</span>
+<span class="ln">LABEL org.opencontainers.image.title="pedidos" \</span>
+<span class="ln">      org.opencontainers.image.version="${VERSION}" \</span>
+<span class="ln">      org.opencontainers.image.source="https://git.tienda.ejemplo.com/plataforma/pedidos"</span>
+<span class="ln">ENV VERSION=${VERSION} HOST=0.0.0.0 PUERTO=8000 NODE_ENV=production</span>
+<span class="ln">USER 65532:65532</span>
+<span class="ln">EXPOSE 8000</span>
+<span class="ln">HEALTHCHECK --interval=10s --timeout=2s --start-period=5s --retries=3 \</span>
+<span class="ln">  CMD ["/nodejs/bin/node", "-e", "fetch('http://127.0.0.1:8000/salud/lista').then(r =&gt; process.exit(r.ok ? 0 : 1), () =&gt; process.exit(1))"]</span>
+<span class="ln">ENTRYPOINT ["/nodejs/bin/node"]</span>
+<span class="ln">CMD ["servicio/servidor.mjs"]</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 24 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Cada decisión tiene su porqué:</p><ul><li><b>La etapa <code>pruebas</code> corre las pruebas.</b> Si una falla, <code>docker build</code> se detiene y no sale ninguna imagen.</li><li><b>La etapa <code>final</code> copia tres archivos</b>: los datos, <code>package.json</code> (de ahí lee el servicio su versión por omisión) y <code>servidor.mjs</code>.</li><li><b>La base va fijada por etiqueta y por digest.</b> La documentación de Docker lo recomienda: una etiqueta como <code>22-alpine</code> puede apuntar mañana a otra imagen, y el digest no. La etiqueta queda para que una persona sepa qué es; el digest es lo que manda. Para no quedarse con una base vieja y vulnerable, herramientas como Dependabot o Renovate (ejemplos del mercado) proponen el cambio de digest como un pull request más.</li><li><b><code>HOST=0.0.0.0</code>.</b> El servicio escucha por omisión en <code>127.0.0.1</code>, que dentro del contenedor es el propio contenedor: nadie de afuera podría llegar. Lo documenta el encabezado de <code>servicio/servidor.mjs</code>.</li><li><b><code>USER 65532:65532</code>.</b> El usuario sin privilegios de las imágenes distroless, escrito con número para que se vea que no es root (0). Los archivos quedan con dueño root: el proceso los lee pero no puede cambiarlos.</li><li><b><code>HEALTHCHECK</code>.</b> Docker y Compose lo usan para saber si el contenedor está sano, preguntando a <code>/salud/lista</code>. Como no hay <code>curl</code> ni shell, el chequeo lo hace Node. Kubernetes no lo usa: allá se declaran las <i>probes</i> en el manifiesto.</li><li><b><code>ARG</code> y <code>ENV</code> van al final.</b> Cambiar la versión (<code>--build-arg VERSION=1.5.0</code>) no rehace ninguna capa, como viste en la práctica.</li></ul><p>El archivo <code>Dockerfile.dockerignore</code>, al lado del Dockerfile, deja fuera del contexto las carpetas de los capítulos, la documentación, <code>.git</code>, <code>node_modules</code>, los <code>.env</code> y las claves. Docker lo toma porque se llama como el Dockerfile más <code>.dockerignore</code>; si no existiera, usaría un <code>.dockerignore</code> en la raíz del contexto.</p></div><figure class="fig fig-esquema" id="04-diagrama-4"><div class="lienzo"><svg viewBox="0 0 900 380" style="min-width:760px" role="img" aria-label="Construcción en dos etapas. A la izquierda, la etapa pruebas, sobre node 22.23.5 con Alpine 3.25: tiene shell, npm y 19 paquetes del sistema, y recibe del contexto los datos, package.json, servidor.mjs y servidor.test.mjs; ahí corre RUN node --test y, si una prueba falla, la construcción se detiene. Una flecha COPY --from=pruebas lleva solo tres archivos a la derecha, a la etapa final, sobre distroless con Node 22 y Debian 13: sin shell, sin npm, 14 paquetes y el usuario 65532; tiene tienda.json, package.json y servidor.mjs. Abajo, lo que se publica: solo la etapa final, 54,7 MB de la base más 30,7 kB propios; las pruebas, npm y la shell se quedan atrás.">
+<defs><marker id="m04d4-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<rect x="10" y="10" width="360" height="290" rx="10" class="d-sis"/>
+<text x="24" y="34" class="t t-b">Etapa «pruebas»</text>
+<text x="24" y="52" class="t t-s t-mono">FROM node:22.23.5-alpine3.25</text>
+<g class="t t-s">
+<text x="24" y="76">shell · npm · 19 paquetes · usuario root</text>
+<rect x="24" y="90" width="332" height="128" rx="6" class="caja"/>
+<text x="36" y="110" class="t t-xs t-m">/APP</text>
+<text x="36" y="132" class="t-mono">datos/tienda.json</text>
+<text x="36" y="152" class="t-mono">package.json</text>
+<text x="36" y="172" class="t-mono">servicio/servidor.mjs</text>
+<text x="36" y="192" class="t-mono">servicio/servidor.test.mjs</text>
+<rect x="24" y="230" width="332" height="56" rx="6" style="fill:var(--good-soft);stroke:var(--good)"/>
+<text x="36" y="252" class="t-mono t-b">RUN node --test …</text>
+<text x="36" y="272">si una prueba falla, no sale ninguna imagen</text>
+</g>
+<path d="M370 160H520" class="ln" style="stroke-width:2" marker-end="url(#m04d4-a)"/>
+<text x="445" y="146" class="t t-s t-mono" text-anchor="middle">COPY --from=pruebas</text>
+<text x="445" y="180" class="t t-s" text-anchor="middle">solo 3 archivos</text>
+<rect x="530" y="10" width="360" height="290" rx="10" class="d-inet"/>
+<text x="544" y="34" class="t t-b">Etapa «final»</text>
+<text x="544" y="52" class="t t-s t-mono">FROM distroless/nodejs22-debian13</text>
+<g class="t t-s">
+<text x="544" y="76">sin shell · sin npm · 14 paquetes · 65532</text>
+<rect x="544" y="90" width="332" height="128" rx="6" class="caja"/>
+<text x="556" y="110" class="t t-xs t-m">/APP</text>
+<text x="556" y="132" class="t-mono">datos/tienda.json</text>
+<text x="556" y="152" class="t-mono">package.json</text>
+<text x="556" y="172" class="t-mono">servicio/servidor.mjs</text>
+<text x="556" y="192" class="t t-m">(sin las pruebas)</text>
+<rect x="544" y="230" width="332" height="56" rx="6" class="c-apl"/>
+<text x="556" y="252" class="t-b k-apl">USER 65532 · HEALTHCHECK · CMD</text>
+<text x="556" y="272">es la imagen que se publica</text>
+</g>
+<rect x="10" y="314" width="880" height="56" rx="10" class="caja"/>
+<text x="450" y="338" class="t t-s t-b" text-anchor="middle">Se publica solo la etapa final: 54,7 MB de la base comprimida más 30,7 kB propios.</text>
+<text x="450" y="358" class="t t-s t-m" text-anchor="middle">La etapa de pruebas, con npm, la shell y servidor.test.mjs, se queda en la máquina que construye.</text>
+</svg></div><figcaption><b>Construcción en dos etapas.</b> A la izquierda, la etapa <code>pruebas</code>, sobre <code>node:22.23.5-alpine3.25</code>: shell, npm, 19 paquetes del sistema y el usuario root; tiene los datos, <code>package.json</code>, <code>servidor.mjs</code> y <code>servidor.test.mjs</code>, y en verde el <code>RUN node --test</code>, que detiene todo si una prueba falla. Una flecha gruesa, <code>COPY --from=pruebas</code>, lleva solo tres archivos a la derecha, a la etapa <code>final</code>, sobre distroless: sin shell, sin npm, 14 paquetes y el usuario 65532. Abajo, lo que se publica: solo la etapa final, la base más 30,7 kB propios.</figcaption></figure><div class="prose"><h3>Qué imagen base elegir</h3><p>Las imágenes oficiales de Node en Docker Hub vienen en varias variantes, y la diferencia es todo lo que traen debajo de Node:</p><ul><li><b><code>node:22</code></b>: Debian completo, con compiladores y cabeceras para construir paquetes nativos. Enorme para producción.</li><li><b><code>node:22-slim</code></b>: Debian sin lo que sobra para construir.</li><li><b><code>node:22-alpine</code></b>: Alpine Linux, una distribución mínima que usa <b>musl</b> en lugar de <b>glibc</b> como biblioteca estándar de C. Casi siempre funciona igual, pero algunos módulos nativos de Node se compilan distinto.</li><li><b>distroless</b> (<code>gcr.io/distroless/nodejs22-debian13</code>): las imágenes «sin distribución» de Google, con Node y lo mínimo para que corra: sin shell, sin gestor de paquetes y sin npm. La variante <code>nonroot</code> corre con el usuario 65532. La contra: no hay shell para entrar a mirar; para eso existe la variante <code>debug</code>.</li><li><b><code>scratch</code></b>: la imagen vacía. Sirve para programas que se compilan en un solo binario sin dependencias, como los de Go o Rust; Node no es uno de ellos.</li></ul></div><div class="lab" id="04-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Imagen completa frente a imagen mínima: tamaño, tiempo de descarga y vulnerabilidades</h3></div><p class="hint">Elige la imagen base (<code>node:22</code>, <code>node:22-slim</code>, <code>node:22-alpine</code> o distroless) y mueve el ancho de banda de cada nodo y cuántos nodos la descargan a la vez en un despliegue. Mira el tamaño comprimido de las cuatro, el tiempo de descarga, el tráfico total, el tamaño en disco y lo que un escáner tendría que revisar: paquetes del sistema, shell, npm y el usuario por omisión.</p><style>
+[id="04-lab-2"] .c04b-fila{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}
+[id="04-lab-2"] .c04b-rot{font:700 .7rem var(--f-display);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+[id="04-lab-2"] .c04b-graf{border:1.5px solid var(--line);border-radius:8px;background:var(--card);padding:10px;display:grid;gap:8px}
+[id="04-lab-2"] .c04b-barra{display:grid;grid-template-columns:minmax(0,9.5em) minmax(0,1fr);gap:8px;align-items:center;font:500 .82rem var(--f-display)}
+[id="04-lab-2"] .c04b-barra.sel{font-weight:700}
+[id="04-lab-2"] .c04b-pista{background:var(--paper);border:1px solid var(--line);border-radius:4px;height:26px;position:relative}
+[id="04-lab-2"] .c04b-relleno{height:100%;border-radius:4px;background:var(--line)}
+[id="04-lab-2"] .c04b-barra.sel .c04b-relleno{background:var(--accent)}
+[id="04-lab-2"] .c04b-valor{position:absolute;top:50%;transform:translateY(-50%);font:700 .8rem var(--f-mono);white-space:nowrap}
+[id="04-lab-2"] .c04b-nota{font:500 .75rem var(--f-body);color:var(--muted)}
+[id="04-lab-2"] .c04b-fichas{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr));gap:8px}
+[id="04-lab-2"] .c04b-ficha{border:1.5px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--paper);font:500 .8rem var(--f-body);display:grid;gap:2px}
+[id="04-lab-2"] .c04b-ficha b{font:700 .66rem var(--f-display);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+[id="04-lab-2"] .c04b-ficha span{font:600 .95rem var(--f-mono)}
+[id="04-lab-2"] .c04b-ficha.mal span{color:var(--warm)} [id="04-lab-2"] .c04b-ficha.bien span{color:var(--good)}
+[id="04-lab-2"] .readout.texto{display:block;line-height:1.55}
+</style>
+<p class="hint">Datos medidos el 05-12-2026 en los registros públicos, para <code>linux/amd64</code>: tamaño comprimido según el manifiesto, tamaño al descomprimir las capas y paquetes del sistema contados en su base de datos de paquetes (dpkg o apk). El tiempo de descarga es un cálculo (tamaño entre ancho de banda), sin contar la descompresión. Las vulnerabilidades conocidas cambian cada día: aquí se muestra cuánto software trae cada imagen, que es lo que un escáner revisa.</p>
+<div class="c04b-fila"><span class="c04b-rot">Imagen base</span><span class="btns" id="c04b-img">
+<button type="button" data-i="0" aria-pressed="true">node:22</button>
+<button type="button" data-i="1" aria-pressed="false">node:22-slim</button>
+<button type="button" data-i="2" aria-pressed="false">node:22-alpine</button>
+<button type="button" data-i="3" aria-pressed="false">distroless nodejs22</button>
+</span></div>
+<div class="ctls">
+<label class="ctl">Ancho de banda de cada nodo <output id="c04b-bw-o">100 Mbps</output><input type="range" id="c04b-bw" min="0" max="6" step="1" value="3"></label>
+<label class="ctl">Nodos que la descargan a la vez <output id="c04b-n-o">3</output><input type="range" id="c04b-n" min="1" max="20" step="1" value="3"></label>
+</div>
+<div class="c04b-graf" id="c04b-graf" role="group" aria-label="Tamaño comprimido de las cuatro imágenes base, con la elegida resaltada"></div>
+<div class="c04b-fichas" id="c04b-fichas"></div>
+<div class="readout texto" id="c04b-out" aria-live="polite"></div></div><div class="prose"><p>El tamaño importa porque cada nodo sin la imagen la descarga antes de arrancar, justo cuando se escala por una carga alta. Pero importa más lo que no se ve: cada paquete del sistema es software que puede tener una <b>vulnerabilidad conocida</b> (<i>CVE</i>, por <i>Common Vulnerabilities and Exposures</i>, el catálogo público de fallas). Un <b>escáner de imágenes</b> (<i>image scanner</i>) compara los paquetes de cada capa con las bases de datos de vulnerabilidades; Trivy, Grype y Docker Scout son ejemplos del mercado, y el pipeline del <a href="03-integracion-continua.html">capítulo 3</a> es el lugar para correrlo. El resultado cambia cada día aunque la imagen no cambie, porque se publican fallas nuevas; por eso el laboratorio muestra lo que no cambia: cuánto software trae cada imagen.</p></div></section>
+<section><h2>Registros de imágenes y etiquetas</h2><div class="prose"><p>Una imagen construida en la computadora de Gonzalo no sirve en producción hasta que está en un <b>registro</b> (<i>registry</i>): un servidor que guarda imágenes y las entrega por HTTP con la API de la especificación de distribución de la OCI. Docker Hub es el público por omisión; GitHub Container Registry, los de los proveedores de nube y Harbor son otros ejemplos. Tienda Ejemplo tiene el suyo, y el nombre completo de la imagen dice dónde está:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">registro.tienda.ejemplo.com / plataforma/pedidos : 1.5.0</span>
+<span class="ln">        registro                repositorio      etiqueta</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>El <b>repositorio</b> (<i>repository</i>) agrupa las versiones de una imagen, y la <b>etiqueta</b> (<i>tag</i>) es un nombre legible que apunta a un manifiesto. Una etiqueta es como una rama de Git del <a href="02-git.html">capítulo 2</a>: un puntero que se puede mover. <code>node:22-alpine</code> apuntaba el 05-12-2026 a un manifiesto creado el día anterior; dentro de un mes apuntará a otro, con las correcciones de seguridad del momento. El digest, en cambio, es como el hash de un commit: identifica un contenido exacto para siempre. Por eso en producción se despliega por digest (<code>pedidos@sha256:…</code>), aunque se hable por etiqueta.</p><p>Una etiqueta puede apuntar a un <b>índice de imágenes</b> (<i>image index</i>), una lista con un manifiesto por plataforma: <code>linux/amd64</code> para los procesadores x86 de 64 bits, <code>linux/arm64</code> para los ARM, y otros. El cliente elige el de su máquina.</p></div><figure class="fig fig-flujo" id="04-diagrama-5"><div class="lienzo"><svg viewBox="0 0 900 470" style="min-width:780px" role="img" aria-label="Cómo se descarga una imagen de un registro, con la API de distribución de la OCI. Tres participantes con sus líneas de vida: el cliente (Docker, containerd o curl), el servicio de tokens auth.docker.io y el registro registry-1.docker.io. Uno: el cliente pide un token de lectura para library/node, sin cuenta. Dos: recibe el token. Tres: pide el manifiesto de la etiqueta 22-alpine aceptando un índice. Cuatro: recibe el índice, con un manifiesto por plataforma. Cinco: pide el manifiesto de linux/amd64 por su digest, sha256 6a0bf90f6153. Seis: recibe el manifiesto, con la configuración y cuatro capas. Siete: pide la configuración por su digest. Ocho: recibe el JSON con Env, Cmd y la historia. Nueve: pide cada capa que le falta por su digest. Diez: recibe cada capa como tar comprimido con gzip, 61,4 MB en total. A la derecha, dos fases: del nombre al digest, que puede cambiar si alguien mueve la etiqueta, y del digest al contenido, que nunca cambia.">
+<defs><marker id="m04d5-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<g class="t t-s" text-anchor="middle">
+<rect x="20" y="12" width="170" height="48" rx="8" class="caja"/><text x="105" y="32" class="t t-s t-b">Cliente</text><text x="105" y="49" class="t t-xs t-m">DOCKER, CONTAINERD, CURL</text>
+<rect x="250" y="12" width="170" height="48" rx="8" class="caja"/><text x="335" y="32" class="t t-s t-b">Servicio de tokens</text><text x="335" y="49" class="t-mono">auth.docker.io</text>
+<rect x="500" y="12" width="190" height="48" rx="8" class="caja"/><text x="595" y="32" class="t t-s t-b">Registro</text><text x="595" y="49" class="t-mono">registry-1.docker.io</text>
+</g>
+<path d="M105 60V458M335 60V458M595 60V458" class="vida"/>
+<g class="t t-s">
+<path d="M105 86H331" class="ln s-apl" marker-end="url(#m04d5-a)"/><text x="112" y="80">① GET /token · library/node:pull</text>
+<path d="M335 112H109" class="ln ln-d" marker-end="url(#m04d5-a)"/><text x="328" y="106" text-anchor="end">② token (sin cuenta)</text>
+<path d="M105 152H591" class="ln s-apl" marker-end="url(#m04d5-a)"/><text x="112" y="146">③ GET /v2/library/node/manifests/22-alpine</text>
+<path d="M595 178H109" class="ln ln-d" marker-end="url(#m04d5-a)"/><text x="588" y="172" text-anchor="end">④ índice: un manifiesto por plataforma</text>
+<path d="M105 218H591" class="ln s-apl" marker-end="url(#m04d5-a)"/><text x="112" y="212">⑤ GET /manifests/sha256:6a0bf90f6153… (amd64)</text>
+<path d="M595 244H109" class="ln ln-d" marker-end="url(#m04d5-a)"/><text x="588" y="238" text-anchor="end">⑥ manifiesto: configuración + 4 capas</text>
+<path d="M105 290H591" class="ln s-tra" marker-end="url(#m04d5-a)"/><text x="112" y="284">⑦ GET /blobs/sha256:… (la configuración)</text>
+<path d="M595 316H109" class="ln ln-d" marker-end="url(#m04d5-a)"/><text x="588" y="310" text-anchor="end">⑧ JSON: Env, Cmd, historia</text>
+<path d="M105 356H591" class="ln s-tra" marker-end="url(#m04d5-a)"/><text x="112" y="350">⑨ GET /blobs/sha256:… (cada capa que falta)</text>
+<path d="M595 382H109" class="ln ln-d" marker-end="url(#m04d5-a)"/><text x="588" y="376" text-anchor="end">⑩ tar + gzip · 61,4 MB las cuatro</text>
+<text x="112" y="420" class="t t-s t-m">Si una capa ya está en la máquina (mismo digest), no se pide.</text>
+<text x="112" y="440" class="t t-s t-m">Docker Hub limita las descargas de quien no inicia sesión.</text>
+</g>
+<rect x="712" y="134" width="176" height="128" rx="8" class="c-apl"/>
+<text x="800" y="160" class="t t-s t-b k-apl" text-anchor="middle">Del nombre al digest</text>
+<text x="800" y="184" class="t t-s" text-anchor="middle">③ a ⑥</text>
+<text x="800" y="208" class="t t-s" text-anchor="middle">la etiqueta 22-alpine</text>
+<text x="800" y="226" class="t t-s" text-anchor="middle">puede apuntar mañana</text>
+<text x="800" y="244" class="t t-s" text-anchor="middle">a otra imagen</text>
+<rect x="712" y="274" width="176" height="122" rx="8" class="c-tra"/>
+<text x="800" y="300" class="t t-s t-b k-tra" text-anchor="middle">Del digest al contenido</text>
+<text x="800" y="324" class="t t-s" text-anchor="middle">⑦ a ⑩</text>
+<text x="800" y="348" class="t t-s" text-anchor="middle">el digest es el SHA-256</text>
+<text x="800" y="366" class="t t-s" text-anchor="middle">del contenido: nunca</text>
+<text x="800" y="384" class="t t-s" text-anchor="middle">cambia</text>
+</svg></div><figcaption><b>Cómo se descarga una imagen de un registro.</b> Tres participantes: el cliente (Docker, containerd o <code>curl</code>), el servicio de tokens de Docker Hub y el registro. ① y ② piden y reciben un token de lectura, sin cuenta. ③ y ④ piden la etiqueta <code>22-alpine</code> y reciben el índice, con un manifiesto por plataforma. ⑤ y ⑥ piden el de <code>linux/amd64</code> por su digest y reciben el manifiesto: la configuración y cuatro capas. ⑦ y ⑧ traen la configuración; ⑨ y ⑩, cada capa que falta, comprimida con gzip. A la derecha, las dos fases: del nombre al digest (puede cambiar) y del digest al contenido (nunca cambia).</figcaption></figure><div class="prose"><p>De ahí sale el patrón del capítulo. La imagen se construye <b>una sola vez</b>, en el pipeline, y se identifica por su digest. Pruebas, preproducción y producción reciben ese mismo digest, nunca una imagen reconstruida «igual», que podría traer otra base u otra dependencia. Lo que cambia entre ambientes es la configuración que se le pasa al arrancar (variables de entorno, secretos), no la imagen. Promover la imagen entre ambientes, y firmarla para saber que nadie la cambió en el camino, es tema del <a href="06-entrega-continua.html">capítulo 6</a>; los ataques que eso frena están en <a href="https://aaramirez.github.io/seguridad-informatica/temario.html" target="_blank" rel="noopener">Seguridad informática</a>.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Leer una imagen pública desde su registro, sin Docker ni cuenta</h3></div><p>Vas a recorrer con <code>curl</code> los pasos de la figura: pedir un token anónimo, leer el índice de <code>node:22-alpine</code>, el manifiesto de <code>linux/amd64</code> y su configuración. Node solo se usa para sacar campos del JSON. Hazlo en una carpeta nueva (se crean tres archivos JSON). Son ocho peticiones de lectura a Docker Hub, que limita las descargas de quien no inicia sesión: no lo repitas en un bucle.</p><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>$token = (Invoke-RestMethod "https://auth.docker.io/token?service=registry.docker.io&amp;scope=repository:library/node:pull").token</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>curl.exe -s -o indice.json -H "Authorization: Bearer $token" -H "Accept: application/vnd.oci.image.index.v1+json" https://registry-1.docker.io/v2/library/node/manifests/22-alpine</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node -p "JSON.parse(require('fs').readFileSync('indice.json')).manifests.map(m =&gt; m.platform.os + '/' + m.platform.architecture + ' ' + m.digest).join('\n')"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>$digest = node -p "JSON.parse(require('fs').readFileSync('indice.json')).manifests.find(m =&gt; m.platform.architecture === 'amd64').digest"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>curl.exe -s -o manifiesto.json -H "Authorization: Bearer $token" -H "Accept: application/vnd.oci.image.manifest.v1+json" "https://registry-1.docker.io/v2/library/node/manifests/$digest"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node -p "JSON.parse(require('fs').readFileSync('manifiesto.json')).layers.map(l =&gt; (l.size / 1e6).toFixed(1) + ' MB  ' + l.mediaType + '  ' + l.digest.slice(0, 19)).join('\n')"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>$config = node -p "JSON.parse(require('fs').readFileSync('manifiesto.json')).config.digest"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>curl.exe -s -L -o config.json -H "Authorization: Bearer $token" "https://registry-1.docker.io/v2/library/node/blobs/$config"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node -p "const c = JSON.parse(require('fs').readFileSync('config.json')); [c.config.Env.join('\n'), c.history.map(h =&gt; (h.empty_layer ? '     ' : 'CAPA ') + h.created_by.slice(0, 70)).join('\n')].join('\n')"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>curl.exe -s -I -H "Authorization: Bearer $token" -H "Accept: application/vnd.oci.image.index.v1+json" https://registry-1.docker.io/v2/library/node/manifests/22-alpine | Select-String ratelimit</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>TOKEN=$(curl -s "https://auth.docker.io/token?service=registry.docker.io&amp;scope=repository:library/node:pull" | sed -E 's/.*"token":"([^"]+)".*/\1/')</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>curl -s -o indice.json -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.oci.image.index.v1+json" https://registry-1.docker.io/v2/library/node/manifests/22-alpine</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node -p "JSON.parse(require('fs').readFileSync('indice.json')).manifests.map(m =&gt; m.platform.os + '/' + m.platform.architecture + ' ' + m.digest).join('\n')"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>DIGEST=$(node -p "JSON.parse(require('fs').readFileSync('indice.json')).manifests.find(m =&gt; m.platform.architecture === 'amd64').digest")</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>curl -s -o manifiesto.json -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.oci.image.manifest.v1+json" "https://registry-1.docker.io/v2/library/node/manifests/$DIGEST"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node -p "JSON.parse(require('fs').readFileSync('manifiesto.json')).layers.map(l =&gt; (l.size / 1e6).toFixed(1) + ' MB  ' + l.mediaType + '  ' + l.digest.slice(0, 19)).join('\n')"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>CONFIG=$(node -p "JSON.parse(require('fs').readFileSync('manifiesto.json')).config.digest")</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>curl -s -L -o config.json -H "Authorization: Bearer $TOKEN" "https://registry-1.docker.io/v2/library/node/blobs/$CONFIG"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node -p "const c = JSON.parse(require('fs').readFileSync('config.json')); [c.config.Env.join('\n'), c.history.map(h =&gt; (h.empty_layer ? '     ' : 'CAPA ') + h.created_by.slice(0, 70)).join('\n')].join('\n')"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>curl -s -I -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.oci.image.index.v1+json" https://registry-1.docker.io/v2/library/node/manifests/22-alpine | grep -i ratelimit</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps"><li><span>En el índice, cuenta las plataformas. Las líneas <code>unknown/unknown</code> son atestaciones sobre cómo se construyó cada imagen.</span></li><li><span>En la configuración, compara las líneas <code>CAPA</code> con las demás: son las instrucciones del Dockerfile de la imagen oficial.</span></li></ol><p><b>Qué observar:</b> el 05-12-2026, el índice tenía cinco plataformas (<code>linux/amd64</code>, dos <code>linux/arm</code>, <code>linux/arm64</code> y <code>linux/s390x</code>), cada una con su atestación, y el manifiesto de <code>amd64</code> era <code>sha256:6a0bf90f6153…</code>, con cuatro capas <code>application/vnd.oci.image.layer.v1.tar+gzip</code> de 3,9, 56,3, 1,3 y 0,0 MB: unos 61,4 MB en total. La configuración decía <code>NODE_VERSION=22.23.5</code> y su historia tenía cuatro líneas <code>CAPA</code> (un <code>ADD</code> con el sistema de archivos de Alpine 3.25, dos <code>RUN</code> y un <code>COPY</code>), entre instrucciones que no crean capa como <code>ENV</code> y <code>CMD</code>: la misma regla de tu constructor. La última línea muestra cuántas descargas te quedan; la documentación de Docker Hub fija el límite de quien no inicia sesión por dirección IP. Los digests y los tamaños que veas serán otros cuando se publique una versión nueva de la imagen: eso es una etiqueta que se mueve.</p></div></section>
+<section><h2>Docker Compose: el servicio con su base de datos en una línea</h2><div class="prose"><p>El servicio de pedidos de producción no vive solo: guarda los pedidos en una base de datos. En el proyecto de este curso los guarda en memoria, para no pedirte una base; en «Backend y APIs» la base es SQLite, y el <a href="https://aaramirez.github.io/backend/09-persistencia.html" target="_blank" rel="noopener">capítulo 9 de ese curso</a> recuerda que en producción sería PostgreSQL, en otra máquina. Para que Diego desarrolle con algo parecido a producción, haría falta levantar dos contenedores, una red entre ellos, un lugar donde la base guarde sus datos y la clave de la base, en el orden correcto.</p><p><b>Docker Compose</b> los describe en un archivo, <code>compose.yaml</code>, y los levanta con una línea: <code>docker compose up</code>. El archivo sigue la <b>especificación de Compose</b> (<i>Compose Specification</i>), abierta. Este es el del capítulo, en <code>cap04_contenedores/compose.yaml</code>, resumido:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">name: tienda</span>
+<span class="ln">services:</span>
+<span class="ln">  pedidos:</span>
+<span class="ln">    build:</span>
+<span class="ln">      context: ..</span>
+<span class="ln">      dockerfile: cap04_contenedores/Dockerfile</span>
+<span class="ln">      args:</span>
+<span class="ln">        VERSION: "1.5.0"</span>
+<span class="ln">    image: registro.tienda.ejemplo.com/plataforma/pedidos:1.5.0</span>
+<span class="ln">    ports:</span>
+<span class="ln">      - "8000:8000"</span>
+<span class="ln">    secrets:</span>
+<span class="ln">      - clave-db</span>
+<span class="ln">    depends_on:</span>
+<span class="ln">      base-de-datos:</span>
+<span class="ln">        condition: service_healthy</span>
+<span class="ln">    read_only: true</span>
+<span class="ln">  base-de-datos:</span>
+<span class="ln">    image: postgres:18.7-alpine3.24@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71</span>
+<span class="ln">    environment:</span>
+<span class="ln">      POSTGRES_USER: pedidos</span>
+<span class="ln">      POSTGRES_DB: pedidos</span>
+<span class="ln">      POSTGRES_PASSWORD_FILE: /run/secrets/clave-db</span>
+<span class="ln">    secrets:</span>
+<span class="ln">      - clave-db</span>
+<span class="ln">    volumes:</span>
+<span class="ln">      - datos-pedidos:/var/lib/postgresql</span>
+<span class="ln">    healthcheck:</span>
+<span class="ln">      test: ["CMD", "pg_isready", "-U", "pedidos", "-d", "pedidos"]</span>
+<span class="ln">      interval: 5s</span>
+<span class="ln">      retries: 10</span>
+<span class="ln">volumes:</span>
+<span class="ln">  datos-pedidos:</span>
+<span class="ln">secrets:</span>
+<span class="ln">  clave-db:</span>
+<span class="ln">    file: ./clave-db.ejemplo.txt</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 36 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Cada bloque responde a uno de los problemas de arriba:</p><ul><li><b><code>services</code></b>: <code>pedidos</code> se construye desde el Dockerfile del capítulo; <code>base-de-datos</code> usa la imagen oficial de PostgreSQL, fijada por digest.</li><li><b>La red</b>: Compose crea una red para el proyecto, <code>tienda_default</code>, y cada servicio se encuentra por su nombre. Desde <code>pedidos</code>, la base está en <code>base-de-datos:5432</code>, gracias al DNS interno de esa red.</li><li><b><code>ports</code></b>: <code>"8000:8000"</code> publica el puerto 8000 del contenedor en el 8000 de tu máquina. La base no tiene <code>ports</code>: solo se alcanza desde la red interna, no desde afuera.</li><li><b><code>volumes</code></b>: un <b>volumen</b> (<i>volume</i>) es almacenamiento que vive fuera del contenedor. Los datos de PostgreSQL sobreviven a borrar y recrear el contenedor, que por diseño es desechable.</li><li><b><code>secrets</code></b>: la clave de la base se lee de un archivo y aparece dentro de cada contenedor en <code>/run/secrets/clave-db</code>, en lugar de ir escrita en una variable de entorno, que cualquiera ve con <code>docker inspect</code>. La imagen de PostgreSQL acepta <code>POSTGRES_PASSWORD_FILE</code> justamente para eso. El archivo del proyecto es de ejemplo; en serio, la clave vendría de un gestor de secretos, como se verá en el <a href="05-kubernetes.html">capítulo 5</a>.</li><li><b><code>depends_on</code> con <code>condition: service_healthy</code></b>: <code>pedidos</code> no arranca cuando la base arranca, sino cuando su chequeo de salud (<code>pg_isready</code>) dice que acepta conexiones. Sin la condición, Compose solo esperaría a que el contenedor existiera.</li><li><b><code>read_only: true</code></b>: el sistema de archivos del contenedor de <code>pedidos</code> no se puede escribir. Un atacante no podría dejar nada ahí.</li></ul><p>El archivo no lleva la línea <code>version:</code> que aparece en muchos ejemplos viejos: la especificación de Compose la declara obsoleta, y Compose solo avisa si la encuentra. Las variables <code>BASE_URL</code> y <code>BASE_CLAVE_ARCHIVO</code> del archivo completo son las que leería el servicio con base de datos; el del proyecto no las usa todavía.</p></div><figure class="fig fig-arquitectura" id="04-diagrama-6"><div class="lienzo"><svg viewBox="0 0 900 430" style="min-width:760px" role="img" aria-label="Lo que levanta docker compose up con el archivo compose.yaml del capítulo. Afuera, tu navegador o curl llega a localhost puerto 8000, que Compose publica hacia el puerto 8000 del contenedor pedidos. Dentro del proyecto tienda hay una red interna, tienda_default, con dos servicios: pedidos, construido desde el Dockerfile, con el sistema de archivos de solo lectura; y base-de-datos, PostgreSQL 18.7, sin puertos publicados. Pedidos llega a la base por su nombre, base-de-datos puerto 5432, gracias al DNS interno. La base guarda sus datos en el volumen datos-pedidos, que sobrevive a borrar el contenedor. El secreto clave-db, leído de un archivo, aparece en los dos contenedores en /run/secrets/clave-db. Abajo, el orden de arranque: uno, crea la red y el volumen; dos, arranca base-de-datos; tres, espera a que pg_isready diga que está sana; cuatro, arranca pedidos.">
+<defs><marker id="m04d6-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<rect x="10" y="40" width="150" height="70" rx="8" class="caja"/>
+<text x="85" y="68" class="t t-s t-b" text-anchor="middle">tu navegador</text>
+<text x="85" y="88" class="t t-s t-mono" text-anchor="middle">localhost:8000</text>
+<rect x="180" y="10" width="710" height="300" rx="10" class="d-sis"/>
+<text x="194" y="32" class="t t-b">Proyecto «tienda» (compose.yaml)</text>
+<rect x="194" y="46" width="682" height="180" rx="8" class="caja" style="stroke-dasharray:6 4"/>
+<text x="206" y="64" class="t t-xs t-m">RED INTERNA TIENDA_DEFAULT · CADA SERVICIO SE LLAMA POR SU NOMBRE</text>
+<rect x="214" y="78" width="250" height="132" rx="8" class="c-apl"/>
+<text x="228" y="100" class="t t-b k-apl">pedidos</text>
+<g class="t t-s">
+<text x="228" y="122">build: el Dockerfile del capítulo</text>
+<text x="228" y="142" class="t-mono">ports: "8000:8000"</text>
+<text x="228" y="162">read_only: true</text>
+<text x="228" y="182">depends_on: base-de-datos</text>
+<text x="228" y="198" class="t t-xs t-m">CONDITION: SERVICE_HEALTHY</text>
+</g>
+<rect x="600" y="78" width="260" height="132" rx="8" class="c-tra"/>
+<text x="614" y="100" class="t t-b k-tra">base-de-datos</text>
+<g class="t t-s">
+<text x="614" y="122" class="t-mono">postgres:18.7-alpine3.24</text>
+<text x="614" y="142">sin «ports»: no se ve afuera</text>
+<text x="614" y="162">healthcheck: pg_isready</text>
+<text x="614" y="182">cada 5 s, hasta 10 veces</text>
+</g>
+<path d="M160 76H210" class="ln" style="stroke-width:2" marker-end="url(#m04d6-a)"/>
+<path d="M464 144H596" class="ln s-apl" style="stroke-width:2" marker-end="url(#m04d6-a)"/>
+<text x="530" y="136" class="t t-s t-mono" text-anchor="middle">base-de-datos</text>
+<text x="530" y="162" class="t t-s t-mono" text-anchor="middle">:5432</text>
+<rect x="600" y="240" width="260" height="56" rx="8" class="caja"/>
+<text x="614" y="262" class="t t-s t-b">volumen datos-pedidos</text>
+<text x="614" y="282" class="t t-s">sobrevive a borrar el contenedor</text>
+<path d="M730 210V236" class="ln" marker-end="url(#m04d6-a)"/>
+<rect x="214" y="240" width="250" height="56" rx="8" style="fill:var(--warm-soft);stroke:var(--warm)"/>
+<text x="228" y="262" class="t t-s t-b">secreto clave-db (archivo)</text>
+<text x="228" y="282" class="t t-s t-mono">/run/secrets/clave-db</text>
+<path d="M340 240V214M464 268C540 268 560 230 640 214" class="ln ln-d" marker-end="url(#m04d6-a)"/>
+<text x="10" y="340" class="t t-xs t-m">EL ORDEN DE ARRANQUE DE DOCKER COMPOSE UP</text>
+<g class="t t-s">
+<rect x="10" y="352" width="205" height="66" rx="8" class="caja"/><text x="22" y="376" class="t-b">① red y volumen</text><text x="22" y="396">tienda_default y</text><text x="22" y="412">datos-pedidos</text>
+<rect x="235" y="352" width="205" height="66" rx="8" class="c-tra"/><text x="247" y="376" class="t-b">② base-de-datos</text><text x="247" y="396">arranca PostgreSQL</text>
+<rect x="460" y="352" width="205" height="66" rx="8" style="fill:var(--good-soft);stroke:var(--good)"/><text x="472" y="376" class="t-b">③ espera «healthy»</text><text x="472" y="396">pg_isready responde</text><text x="472" y="412">que acepta conexiones</text>
+<rect x="685" y="352" width="205" height="66" rx="8" class="c-apl"/><text x="697" y="376" class="t-b">④ pedidos</text><text x="697" y="396">arranca y escucha</text><text x="697" y="412">en el puerto 8000</text>
+</g>
+<path d="M215 385H231M440 385H456M665 385H681" class="ln" marker-end="url(#m04d6-a)"/>
+</svg></div><figcaption><b>Lo que levanta <code>docker compose up</code>.</b> Afuera, tu navegador llega a <code>localhost:8000</code>, que Compose publica hacia el contenedor <code>pedidos</code>. Dentro del proyecto <code>tienda</code>, la red interna punteada con los dos servicios: <code>pedidos</code> (construido desde el Dockerfile, de solo lectura, que espera a la base sana) y <code>base-de-datos</code> (PostgreSQL 18.7, sin puertos publicados), unidos por la flecha <code>base-de-datos:5432</code> del DNS interno. Debajo, el volumen <code>datos-pedidos</code> de la base y el secreto <code>clave-db</code>, que llega a los dos contenedores en <code>/run/secrets/clave-db</code>. Abajo, el orden de arranque en cuatro pasos: red y volumen, base de datos, espera hasta «healthy», y recién entonces <code>pedidos</code>.</figcaption></figure><div class="prose"><p>Compose brilla en la computadora del desarrollador y en el pipeline, donde levanta las dependencias para las pruebas de integración (la idea de Testcontainers del <a href="https://aaramirez.github.io/backend/24-pruebas-del-backend.html" target="_blank" rel="noopener">capítulo 24 de Backend y APIs</a>). Para producción le falta repartir contenedores entre varias máquinas, reemplazar una que se cae y desplegar de a poco. Eso lo hace un orquestador, y es el tema del <a href="05-kubernetes.html">capítulo 5</a>.</p></div><div class="ml"><b>En la práctica</b><p><b>Las reglas de las imágenes en Tienda Ejemplo.</b> Gonzalo escribió una página corta que todos los servicios siguen. Una imagen por servicio, construida una sola vez en el pipeline, después de las pruebas; nadie construye imágenes de producción en su computadora. Construcción en varias etapas, con la imagen final mínima, sin shell si se puede y nunca como root. Bases fijadas por digest, con un bot que propone actualizarlas cada semana y un escáner que corre en cada pull request y cada noche, porque las vulnerabilidades nuevas aparecen aunque la imagen no cambie. Etiquetas con la versión SemVer y el commit (<code>1.5.0</code> y <code>1.5.0-3f9a2c1</code>), nunca <code>latest</code> en producción; el despliegue usa el digest. Un <code>.dockerignore</code> revisado en el pull request como cualquier otro archivo, y ningún secreto dentro de una imagen: los secretos llegan al arrancar. Y Compose para desarrollar y para las pruebas de integración, no para producción.</p></div></section>
+<section><h2>Lo que te llevas</h2><div class="prose"><p><b>Imágenes inmutables: se construyen una vez y se promueven sin cambios entre ambientes.</b> Un contenedor es un proceso del kernel anfitrión con anteojeras y cinturón: los espacios de nombres deciden qué ve (procesos, red, archivos, nombre, usuarios) y los cgroups, cuánto puede usar. No trae kernel, por eso arranca rápido y en Windows y macOS necesita una máquina virtual con Linux. Lo que se entrega es la imagen: capas <code>tar</code> apiladas, una configuración y un manifiesto, cada pieza con su digest SHA-256. Solo <code>COPY</code>, <code>ADD</code> y <code>RUN</code> crean capas, y la caché las reusa hasta la primera instrucción que cambia; desde ahí, todo se rehace, por eso lo estable va arriba. La construcción en varias etapas prueba en una imagen con herramientas y publica otra mínima, sin shell, sin npm y sin root, con la base fijada por digest. El registro guarda las imágenes; la etiqueta es un puntero que se mueve y el digest, un contenido que no cambia. Compose levanta el servicio con su base, su red, su volumen y su secreto en una línea, para desarrollar. En el capítulo siguiente, esa misma imagen corre en un clúster que mantiene tres réplicas vivas aunque se caiga una máquina.</p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>¿Por qué un contenedor de Linux no corre directo sobre Windows o macOS?</summary><p>Porque no trae kernel: es un proceso del kernel anfitrión, y necesita uno de Linux. Docker Desktop y Podman crean una máquina virtual con Linux (en Windows puede ser WSL 2) y corren ahí los contenedores.</p></details><details><summary>¿Qué diferencia hay entre un espacio de nombres y un cgroup?</summary><p>El espacio de nombres decide qué ve el proceso (sus procesos, su red, sus archivos, su nombre); el cgroup decide cuánto puede usar (memoria, CPU, cantidad de procesos). Un contenedor usa los dos.</p></details><details><summary>En el Dockerfile del capítulo, cambias solo <code>servidor.test.mjs</code>. ¿Cambia la imagen que se publica?</summary><p>No. Se rehace la capa de la etapa de pruebas y Docker vuelve a correr las pruebas, pero la etapa final copia solo <code>servidor.mjs</code>, los datos y <code>package.json</code>: sus tres capas salen de la caché y el manifiesto es el mismo.</p></details><details><summary>¿Por qué <code>ARG VERSION</code> y <code>ENV</code> van después de los <code>COPY</code>?</summary><p>Porque cuando una instrucción no sale de la caché, ninguna de las siguientes sale. Si la versión estuviera arriba, cambiarla reharía todas las capas; abajo, solo cambia la configuración.</p></details><details><summary>¿Por qué la imagen se despliega por digest y no por etiqueta?</summary><p>Porque la etiqueta es un puntero que se puede mover (alguien puede volver a publicar <code>1.5.0</code> o la base puede cambiar), y el digest es el SHA-256 del contenido: garantiza que pruebas y producción corren exactamente la misma imagen.</p></details><details><summary>¿Qué hace <code>condition: service_healthy</code> en Compose y qué pasaría sin ella?</summary><p>Hace que <code>pedidos</code> espere a que el chequeo de salud de la base diga que acepta conexiones. Sin ella, Compose solo espera a que el contenedor de la base exista, y el servicio podría arrancar antes de que la base responda.</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>¿Qué es OverlayFS y cómo resuelve que un contenedor «cambie» un archivo de una capa de solo lectura?<small>Pista: busca «OverlayFS copy-up lowerdir upperdir».</small></li><li>¿Qué son las capacidades de Linux (<i>capabilities</i>) y cuáles quita Docker por omisión a un contenedor?<small>Pista: busca «capabilities(7)» y «Docker default capabilities».</small></li><li>¿Qué diferencia hay entre gzip y zstd para comprimir las capas de una imagen, y qué registros aceptan zstd?<small>Pista: busca «OCI image layer zstd».</small></li><li>¿Qué es un contenedor <i>rootless</i> y cómo usa el espacio de nombres de usuario para correr sin root en el anfitrión?<small>Pista: busca «rootless containers user namespaces».</small></li><li>¿Qué es una atestación de una imagen (las entradas <code>unknown/unknown</code> del índice) y qué información trae?<small>Pista: busca «Docker build attestations provenance SBOM».</small></li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="https://docs.docker.com/reference/dockerfile/" target="_blank" rel="noopener">Dockerfile reference <small>todas las instrucciones del Dockerfile, en inglés</small></a><a class="vid" href="https://docs.docker.com/build/cache/invalidation/" target="_blank" rel="noopener">Build cache invalidation <small>las reglas exactas de la caché de construcción, en inglés</small></a><a class="vid" href="https://docs.docker.com/build/building/multi-stage/" target="_blank" rel="noopener">Multi-stage builds <small>la construcción en varias etapas, en inglés</small></a><a class="vid" href="https://github.com/opencontainers/image-spec/blob/main/spec.md" target="_blank" rel="noopener">OCI Image Format Specification <small>capas, configuración, manifiesto e índice, en inglés</small></a><a class="vid" href="https://github.com/compose-spec/compose-spec/blob/main/spec.md" target="_blank" rel="noopener">Compose Specification <small>la especificación de Compose, en inglés</small></a><a class="vid" href="https://man7.org/linux/man-pages/man7/namespaces.7.html" target="_blank" rel="noopener">namespaces(7) <small>los espacios de nombres de Linux, en inglés</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function(){
+  const raiz=document.querySelector('[id="04-lab-1"]');
+  const $=s=>raiz.querySelector(s);
+  // Capas medidas con construir.mjs: [digest original, digest con el cambio, bytes].
+  const CAPA={
+    datos:{o:'8537ac4eb4d1',c:'2c5330f62c1f',b:6144,toca:['datos']},
+    paquete:{o:'58c18aa76b8b',c:'bcfb2f47026d',b:3072,toca:['paquete']},
+    servicioP:{o:'85ca7569cc41',c:{servidor:'8ba66ad1a069',prueba:'9955f168ee43'},b:27136,toca:['servidor','prueba']},
+    servidor:{o:'cea217a2c5e8',c:'d22da9ff0b41',b:21504,toca:['servidor']}
+  };
+  const TXT={
+    datosP:'COPY datos/ datos/', paqueteP:'COPY package.json ./', servicioP:'COPY servicio/ servicio/',
+    datos:'COPY --from=pruebas /app/datos/ datos/', paquete:'COPY --from=pruebas /app/package.json ./', servidor:'COPY --from=pruebas /app/servicio/servidor.mjs servicio/'
+  };
+  let cambio='nada', orden='bueno', corrida=0;
+  const kb=b=>(b/1000).toFixed(1).replace('.',',')+' kB';
+  function digest(clave){ const c=CAPA[clave]; if(!c.toca.includes(cambio)) return c.o; return typeof c.c==='string'?c.c:c.c[cambio]; }
+  function etapa(nombre, desde, copias, conRun, conMeta){
+    // copias: claves de CAPA en el orden del Dockerfile. Devuelve las filas con su estado.
+    const filas=[{txt:desde,t:'from'},{txt:'WORKDIR /app',t:'meta'}];
+    let invalida = nombre==='final' && cambio==='base' && corrida===0;
+    copias.forEach(k=>{
+      const c=CAPA[k], toca=c.toca.includes(cambio) && corrida===0;
+      const est = (invalida||toca)?'hecha':'cache';
+      if(est==='hecha') invalida=true;
+      filas.push({txt:TXT[nombre==='pruebas'?(k==='servicioP'?k:k+'P'):k],t:'capa',est,dig:digest(k),b:c.b,cambio:toca});
+    });
+    if(conRun) filas.push({txt:'RUN ["node", "--test", "servicio/**/*.test.mjs"]',t:'run',est:invalida?'hecha':'cache'});
+    if(conMeta) filas.push({txt:'ARG VERSION · LABEL · ENV · USER · EXPOSE · HEALTHCHECK · ENTRYPOINT · CMD',t:'meta',conf:cambio==='version'&&corrida===0});
+    return filas;
+  }
+  function pintar(){
+    const ordenP = orden==='bueno'?['datos','paquete','servicioP']:['servicioP','paquete','datos'];
+    const ordenF = orden==='bueno'?['datos','paquete','servidor']:['servidor','paquete','datos'];
+    const p=etapa('pruebas','FROM node:22.23.5-alpine3.25@sha256:4e5e… AS pruebas',ordenP,true,false);
+    const f=etapa('final','FROM gcr.io/distroless/nodejs22-debian13:nonroot@sha256:'+(cambio==='base'?'(otro digest)':'c73d…')+' AS final',ordenF,false,true);
+    const fila=x=>{
+      if(x.t==='from') return '<div class="c04a-lin meta"><code>'+x.txt+'</code><span class="c04a-b">base</span></div>';
+      if(x.t==='meta') return '<div class="c04a-lin '+(x.conf?'conf':'meta')+'"><code>'+x.txt+'</code><span class="c04a-b">'+(x.conf?'config nueva':'sin capa')+'</span></div>';
+      if(x.t==='run') return '<div class="c04a-lin '+(x.est==='hecha'?'hecha':'cache')+'"><code>'+x.txt+'</code><span class="c04a-b">'+(x.est==='hecha'?'se ejecuta':'de la caché')+'</span></div>';
+      const misma = x.est==='hecha' && !x.cambio;
+      return '<div class="c04a-lin '+x.est+'"><code>'+x.txt+'</code><span class="c04a-b">'+(x.est==='hecha'?'construida':'de la caché')+'</span><span class="c04a-det">sha256:'+x.dig+' · '+kb(x.b)+(misma?' · el mismo digest de antes':'')+(x.cambio&&x.est==='hecha'?' · digest nuevo':'')+'</span></div>';
+    };
+    $('#c04a-df').innerHTML='<div class="c04a-etapa">Etapa «pruebas»</div>'+p.map(fila).join('')+'<div class="c04a-etapa">Etapa «final» (la que se publica)</div>'+f.map(fila).join('');
+    const capasF=f.filter(x=>x.t==='capa');
+    const hechas=capasF.filter(x=>x.est==='hecha').length;
+    const nuevas=corrida?[]:capasF.filter(x=>x.dig!==CAPA[ordenF[capasF.indexOf(x)]].o);
+    const subir=nuevas.reduce((s,x)=>s+x.b,0);
+    const pruebas=p.find(x=>x.t==='run').est==='hecha';
+    let m='<b>Construcción '+(corrida+1)+'.</b> En la imagen final, '+hechas+' de 3 capas construidas y '+(3-hechas)+' de la caché. ';
+    m+=pruebas?'<span class="warn">Docker vuelve a correr las pruebas.</span> ':'<span class="ok">Las pruebas no se vuelven a correr.</span> ';
+    if(corrida) m+='Las mismas entradas que la construcción anterior: todo sale de la caché, con los mismos digests, y no hay nada que subir. Así se comporta Docker en la segunda construcción.';
+    else if(cambio==='nada') m+='Nada cambió: todo sale de la caché y el manifiesto es el mismo (sha256:5026c09a22df…). No hay nada que subir.';
+    else if(cambio==='version') m+='Ninguna capa cambia: solo la configuración (el ENV y la etiqueta OCI con 1.5.0), así que hay un manifiesto nuevo, pero el registro ya tiene las tres capas.';
+    else if(cambio==='prueba') m+='La capa nueva queda en la etapa de pruebas. La imagen final no lleva servidor.test.mjs y sale idéntica: nada que subir.';
+    else if(cambio==='base') m+='Una base nueva invalida toda la etapa final: las tres capas se rehacen, pero con el mismo contenido y el mismo digest. Lo que cambia es la base, que cada nodo tendrá que descargar.';
+    else m+='Hay que subir al registro '+nuevas.length+' capa'+(nuevas.length===1?'':'s')+' nueva'+(nuevas.length===1?'':'s')+': '+kb(subir)+'. Las demás ya están allá con su digest.';
+    if(!corrida&&orden==='malo'&&cambio==='servidor') m+=' <span class="warn">Con el servicio primero, cambiarlo arrastra a package.json y a los datos: se rehacen aunque no cambiaron.</span>';
+    if(!corrida&&orden==='bueno'&&cambio==='datos') m+=' <span class="warn">Cambiar los datos, que están primero, arrastra a las dos capas de encima.</span>';
+    $('#c04a-out').innerHTML=m;
+  }
+  function grupo(sel,attr,fn){ $(sel).addEventListener('click',e=>{const b=e.target.closest('button'); if(!b) return; raiz.querySelectorAll(sel+' button').forEach(x=>x.setAttribute('aria-pressed',x===b)); fn(b.dataset[attr]); corrida=0; pintar();}); }
+  grupo('#c04a-cambio','c',v=>cambio=v);
+  grupo('#c04a-orden','o',v=>orden=v);
+  $('#c04a-construir').addEventListener('click',()=>{corrida++; pintar();});
+  pintar();
+})();
+</script>
+<script>
+(function(){
+  const raiz=document.querySelector('[id="04-lab-2"]');
+  const $=s=>raiz.querySelector(s);
+  const IMG=[
+    {n:'node:22',base:'Debian 12 completo (buildpack-deps)',mb:408.9,capas:8,des:1157,paq:413,gestor:'dpkg',shell:true,npm:true,user:'root'},
+    {n:'node:22-slim',base:'Debian 12 slim',mb:79.9,capas:5,des:232,paq:88,gestor:'dpkg',shell:true,npm:true,user:'root'},
+    {n:'node:22-alpine',base:'Alpine 3.25 (musl)',mb:61.4,capas:4,des:171,paq:19,gestor:'apk',shell:true,npm:true,user:'root'},
+    {n:'distroless nodejs22',base:'Debian 13, sin distribución',mb:54.7,capas:22,des:154,paq:14,gestor:'dpkg',shell:false,npm:false,user:'65532'}
+  ];
+  const BW=[10,25,50,100,250,500,1000];
+  const PROPIO=30.7; // kB de las tres capas del servicio
+  let i=0;
+  const num=(x,d)=>x.toLocaleString('es',{minimumFractionDigits:d,maximumFractionDigits:d});
+  const tiempo=s=>s<60?num(s,1)+' s':Math.floor(s/60)+' min '+Math.round(s%60)+' s';
+  function grafica(){
+    const max=420;
+    let h='';
+    IMG.forEach((im,k)=>{
+      const w=100*im.mb/max, dentro=w>45;
+      h+='<div class="c04b-barra'+(k===i?' sel':'')+'"><span>'+im.n+'</span><div class="c04b-pista"><div class="c04b-relleno" style="width:'+w.toFixed(1)+'%"></div><span class="c04b-valor" style="'+(dentro?'right:calc('+(100-w).toFixed(1)+'% + 6px);color:'+(k===i?'var(--card)':'var(--ink)'):'left:calc('+w.toFixed(1)+'% + 6px);color:var(--ink)')+'">'+num(im.mb,1)+' MB</span></div></div>';
+    });
+    h+='<div class="c04b-nota">Comprimida, como viaja por la red. Las capas del servicio suman 30,7 kB.</div>';
+    $('#c04b-graf').innerHTML=h;
+  }
+  function pintar(){
+    const im=IMG[i], bw=BW[+$('#c04b-bw').value], n=+$('#c04b-n').value;
+    $('#c04b-bw-o').textContent=num(bw,0)+' Mbps'; $('#c04b-n-o').textContent=n;
+    grafica();
+    const seg=im.mb*8/bw, total=im.mb*n;
+    const f=(r,v,c)=>'<div class="c04b-ficha '+(c||'')+'"><b>'+r+'</b><span>'+v+'</span></div>';
+    $('#c04b-fichas').innerHTML=
+      f('Descarga por nodo',tiempo(seg),seg>30?'mal':'')+
+      f('Tráfico del despliegue',total>=1000?num(total/1000,2)+' GB':num(total,1)+' MB')+
+      f('En disco',num(im.des,0)+' MB')+
+      f('Paquetes del sistema',im.paq+' ('+im.gestor+')',im.paq>50?'mal':'bien')+
+      f('Shell',im.shell?'sí':'no',im.shell?'mal':'bien')+
+      f('npm',im.npm?'sí':'no',im.npm?'mal':'bien')+
+      f('Usuario por omisión',im.user,im.user==='root'?'mal':'bien')+
+      f('Capas',im.capas);
+    let m='<b>'+im.n+'</b> ('+im.base+'): '+num(im.mb,1)+' MB comprimida. Con '+num(bw,0)+' Mbps, cada nodo tarda unos '+tiempo(seg)+' en bajarla la primera vez, y un despliegue en '+n+' nodo'+(n>1?'s':'')+' sin la imagen mueve '+(total>=1000?num(total/1000,2)+' GB':num(total,1)+' MB')+'. ';
+    if(i===0) m+='<span class="warn">Trae compiladores, cabeceras y herramientas para construir paquetes: '+im.paq+' paquetes que el servicio no usa y que un escáner revisará uno por uno.</span>';
+    else if(i===1) m+='Debian sin lo que sobra para construir: '+im.paq+' paquetes, con shell y npm.';
+    else if(i===2) m+='Alpine usa musl en lugar de glibc: casi siempre funciona igual, pero algunos módulos nativos de Node se compilan distinto. Trae shell (busybox) y npm, y corre como root si no se cambia el usuario.';
+    else m+='<span class="ok">Solo Node y lo mínimo para que corra: sin shell, sin gestor de paquetes, sin npm y con un usuario sin privilegios.</span> La contra: no hay shell para entrar a mirar; para depurar existe la variante «debug».';
+    m+=' El servicio agrega '+num(PROPIO,1)+' kB encima de cualquiera de las cuatro.';
+    $('#c04b-out').innerHTML=m;
+  }
+  $('#c04b-img').addEventListener('click',e=>{const b=e.target.closest('button'); if(!b) return; i=+b.dataset.i; raiz.querySelectorAll('#c04b-img button').forEach(x=>x.setAttribute('aria-pressed',x===b)); pintar();});
+  $('#c04b-bw').addEventListener('input',pintar);
+  $('#c04b-n').addEventListener('input',pintar);
+  pintar();
+})();
+</script>
+</body>
+</html>

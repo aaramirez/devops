@@ -1,0 +1,710 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Infraestructura como código · DevOps · DevOps</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="El camino de un cambio desde el commit hasta producción: Git, integración continua, contenedores, Kubernetes, despliegue continuo, infraestructura como código, nube, observabilidad y SRE, con artefactos firmados y verificados en el pipeline.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="infraestructura-como-codigo">
+<header class="topbar"><a class="brand" href="index.html">Dev<b>Ops</b></a><span class="eyebrow">Curso visual e interactivo · Desarrollo de software</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 07 DE 12</span><h1>Infraestructura como código</h1><p class="lede">El servidor de producción de la API de pedidos se armó a mano hace años y nadie se atreve a reiniciarlo. Gonzalo Zambrano quiere lo contrario: que cada máquina, cada archivo de configuración y cada base de datos estén escritos en archivos que se versionan con Git, se revisan en un pull request y se aplican con un comando que primero muestra qué va a cambiar. Este capítulo recorre la diferencia entre servidores mascota y servidores ganado, lo declarativo frente a lo imperativo, cómo trabajan Terraform y OpenTofu con sus proveedores, sus recursos y su estado, el plan y la aplicación de un cambio, los módulos, el estado remoto con sus bloqueos, la deriva que deja un cambio hecho a mano y las otras herramientas del mercado.</p></header>
+<section><h2>Servidores mascota y servidores ganado</h2><div class="prose"><p>Cuando Gonzalo Zambrano llegó a Tienda Ejemplo como ingeniero de plataforma, la API de pedidos corría en un servidor que se llamaba <code>pedidos-prod-01</code>. Alguien lo había creado desde la consola web del proveedor, le había instalado Node con unos comandos que nadie anotó y le había ido cambiando cosas durante años: un parche de urgencia un viernes, una variable de entorno para una prueba, un límite de archivos abiertos que alguna vez hizo falta. Funcionaba. Pero nadie sabía rearmarlo, y la regla no escrita del equipo era «no lo reinicies».</p><p>En los capítulos anteriores, el servicio de Diego Paz ya pasa por un pipeline que lo prueba (<a href="03-integracion-continua.html">capítulo 3</a>), se empaqueta en una imagen (<a href="04-contenedores.html">capítulo 4</a>) y corre en un clúster que mantiene sus réplicas vivas (<a href="05-kubernetes.html">capítulo 5</a>). Falta lo que está debajo: el clúster, la red, la base de datos, el bucket donde se guardan los artefactos. Si eso sigue armándose a mano, todo lo demás descansa sobre un servidor que nadie entiende.</p></div><div class="analogia"><b>Imagínalo así</b><p>A una mascota le pones nombre, la llevas al veterinario cuando se enferma y, si se muere, no hay otra igual. Una granja grande no trata así a su ganado: los animales llevan un número, se cuidan como grupo y, si uno enferma, el rebaño sigue. Un servidor mascota es único y se cura a mano; un servidor ganado es uno de muchos iguales, y si falla se reemplaza por otro sacado del mismo molde.</p></div><div class="prose"><p>La comparación de <b>mascotas y ganado</b> (<i>pets vs. cattle</i>) viene de una charla de Bill Baker sobre cómo escalar SQL Server, y Randy Bias la llevó a la nube hacia 2011 o 2012, según él mismo cuenta. La idea de fondo tiene nombre propio: <b>infraestructura inmutable</b> (<i>immutable infrastructure</i>), la práctica de no modificar un servidor que ya corre. Para cambiar algo, se crea uno nuevo desde una receta, se le pasa el tráfico y se retira el viejo. Es lo que Kubernetes hace con los pods en cada despliegue, y lo que este capítulo hace con todo lo demás.</p></div><figure class="fig fig-comparacion" id="07-diagrama-1"><div class="lienzo"><svg viewBox="0 0 900 420" style="min-width:720px" role="img" aria-label="Servidores mascota y servidores ganado. A la izquierda, la mascota: un único servidor con nombre propio, pedidos-prod-01, configurado a mano durante años; cuando se enferma se le cura, nadie sabe exactamente cómo se armó y no se puede repetir. A la derecha, el ganado: tres servidores iguales con nombres generados, creados desde el mismo código y la misma imagen; cuando uno falla se destruye y se crea otro igual. Abajo, la infraestructura inmutable: un cambio no se aplica sobre el servidor que corre, se crea una versión nueva desde el código y se reemplaza la vieja.">
+<defs><marker id="f07d1-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f07d1-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f07d1-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f07d1-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f07d1-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<rect x="20" y="20" width="410" height="300" rx="12" class="d-casa"/>
+<text x="40" y="48" class="t t-xs k-casa">MASCOTA</text>
+<text x="40" y="70" class="t t-s t-m">un servidor único, con nombre y historia</text>
+<rect x="120" y="92" width="210" height="70" rx="8" class="caja"/>
+<text x="225.0" y="124.0" class="t t-b" text-anchor="middle">pedidos-prod-01</text>
+<text x="225.0" y="141.0" class="t t-xs t-m" text-anchor="middle">encendido desde 2021</text>
+<text x="70" y="192" class="t t-s">• ssh y comandos a mano</text>
+<text x="70" y="214" class="t t-s">• un parche de urgencia</text>
+<text x="70" y="236" class="t t-s">• «no lo reinicies»</text>
+<text x="40" y="268" class="t t-s t-b">Si se enferma: se le cura.</text>
+<text x="40" y="290" class="t t-s t-b" style="fill:var(--warm)">Si se pierde: nadie sabe rearmarlo.</text>
+<rect x="470" y="20" width="410" height="300" rx="12" class="d-sis"/>
+<text x="490" y="48" class="t t-xs k-sis">GANADO</text>
+<text x="490" y="70" class="t t-s t-m">muchos servidores iguales, salidos del mismo código</text>
+<rect x="500" y="92" width="110" height="34" rx="8" class="c-apl"/>
+<text x="555.0" y="114.0" class="t t-b k-apl" text-anchor="middle">main.tf</text>
+<path d="M610 109L640 109" class="ln" marker-end="url(#f07d1-a)"/>
+<rect x="645" y="92" width="120" height="34" rx="8" class="c-tra"/>
+<text x="705.0" y="114.0" class="t t-b k-tra" text-anchor="middle">imagen 1.4.0</text>
+<rect x="495" y="150" width="118" height="50" rx="8" class="caja" style="opacity:.95"/>
+<text x="554.0" y="172.0" class="t t-b" text-anchor="middle">pedidos-a7f3</text>
+<text x="554.0" y="189.0" class="t t-xs t-m" text-anchor="middle">idéntico</text>
+<path d="M705 126L554 148" class="ln" marker-end="url(#f07d1-a)"/>
+<rect x="623" y="150" width="118" height="50" rx="8" class="caja" style="opacity:.95"/>
+<text x="682.0" y="172.0" class="t t-b" text-anchor="middle">pedidos-c21e</text>
+<text x="682.0" y="189.0" class="t t-xs t-m" text-anchor="middle">idéntico</text>
+<path d="M705 126L682 148" class="ln" marker-end="url(#f07d1-a)"/>
+<rect x="751" y="150" width="118" height="50" rx="8" class="caja"/>
+<text x="810.0" y="172.0" class="t t-b" text-anchor="middle">pedidos-9b04</text>
+<text x="810.0" y="189.0" class="t t-xs t-m" text-anchor="middle">idéntico</text>
+<path d="M705 126L810 148" class="ln" marker-end="url(#f07d1-a)"/>
+<path d="M752 200L752 226" class="ln" style="stroke:var(--warm);" marker-end="url(#f07d1-w)"/>
+<text x="560" y="245" class="t t-s" style="fill:var(--warm)">si uno falla: se destruye y se crea otro igual</text>
+<text x="490" y="268" class="t t-s t-b">Si se enferma: se reemplaza.</text>
+<text x="490" y="290" class="t t-s t-b" style="fill:var(--good)">Si se pierde: se vuelve a crear desde el código.</text>
+<rect x="20" y="340" width="860" height="64" rx="10" class="caja"/>
+<text x="40" y="366" class="t t-b">Infraestructura inmutable</text>
+<text x="40" y="388" class="t t-s t-m">Un cambio no se hace sobre el servidor que corre: se crea uno nuevo desde el código (1.5.0) y se retira el viejo (1.4.0).</text>
+</svg></div><figcaption><b>Mascotas y ganado.</b> A la izquierda, <code>pedidos-prod-01</code>: encendido desde 2021, configurado con comandos a mano y un parche de urgencia; si se enferma se le cura, y si se pierde nadie sabe rearmarlo. A la derecha, tres servidores con nombres generados, salidos del mismo <code>main.tf</code> y de la misma imagen: si uno falla, se destruye y se crea otro igual. Abajo, la regla de la infraestructura inmutable: un cambio crea un servidor nuevo desde el código y retira el viejo.</figcaption></figure><div class="prose"><p>La receta es la <b>infraestructura como código</b> (<i>infrastructure as code</i>, IaC): describir servidores, redes, bases de datos, permisos y archivos de configuración en archivos de texto que viven en un repositorio de Git. Con eso, la infraestructura gana lo que el código ya tenía: historia (quién cambió qué y cuándo), revisión en un pull request, pruebas en el pipeline y la posibilidad de rearmar un ambiente completo desde cero. El servidor que nadie se atrevía a reiniciar pasa a ser un archivo que cualquiera puede leer.</p></div></section>
+<section><h2>Declarativo frente a imperativo</h2><div class="prose"><p>Hay dos maneras de escribir esa receta. La primera es un guion de pasos: crea la carpeta, escribe el archivo, arranca tres réplicas. Es la forma <b>imperativa</b> (<i>imperative</i>): dice cómo llegar. La segunda describe el resultado: quiero un archivo con este contenido y tres réplicas. Es la forma <b>declarativa</b> (<i>declarative</i>): dice a dónde llegar, y una herramienta averigua los pasos.</p></div><div class="analogia"><b>Imagínalo así</b><p>Al subir a un taxi puedes dictar cada vuelta («dos cuadras, a la derecha, en el semáforo a la izquierda») o dar la dirección. Si dictas las vueltas y una calle está cerrada, el viaje se rompe. Si das la dirección, el conductor mira dónde está, compara con el destino y busca el camino. Y si ya estás en la puerta, no da ninguna vuelta.</p></div><div class="prose"><p>La diferencia se nota la segunda vez. Un guion imperativo que crea una carpeta falla si la carpeta ya existe, y uno que «arranca tres réplicas» deja seis si se corre dos veces. Quien lo escribe tiene que prever cada caso. Una herramienta declarativa compara el estado deseado con el que hay y hace solo la diferencia: la primera vez crea, la segunda no hace nada. Esa propiedad se llama <b>idempotencia</b> (<i>idempotency</i>): aplicar dos veces lo mismo deja el mismo resultado que aplicarlo una vez. Es la misma idea que <a href="https://aaramirez.github.io/backend/16-idempotencia.html" target="_blank" rel="noopener">Backend y APIs</a> aplica a las peticiones que se reintentan, ahora con servidores.</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln"># Imperativo: el autor prevé cada caso</span>
+<span class="ln">mkdir -p dist/produccion</span>
+<span class="ln">if ! grep -q "VERSION=1.5.0" dist/produccion/pedidos.env 2&gt;/dev/null; then</span>
+<span class="ln">  printf 'VERSION=1.5.0\nPUERTO=8000\nREPLICAS=3\n' &gt; dist/produccion/pedidos.env</span>
+<span class="ln">fi</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln"># Declarativo: el estado deseado; la herramienta calcula los pasos</span>
+<span class="ln">resource "local_file" "configuracion" {</span>
+<span class="ln">  filename = "${path.module}/dist/produccion/pedidos.env"</span>
+<span class="ln">  content  = "VERSION=1.5.0\nPUERTO=8000\nREPLICAS=3\n"</span>
+<span class="ln">}</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div></div><figure class="fig fig-comparacion" id="07-diagrama-2"><div class="lienzo"><svg viewBox="0 0 900 430" style="min-width:720px" role="img" aria-label="Imperativo frente a declarativo. A la izquierda, un script imperativo dice los pasos: crear la carpeta, escribir el archivo, levantar tres réplicas. La primera vez funciona; la segunda falla porque la carpeta ya existe o deja seis réplicas, y si alguien cambió algo a mano el script no lo sabe. A la derecha, la forma declarativa describe el estado deseado: un archivo con este contenido y tres réplicas. La herramienta compara lo deseado con lo que hay y hace solo la diferencia: la primera vez crea, la segunda no hace nada, y si alguien cambió algo lo corrige. Eso es la idempotencia.">
+<defs><marker id="f07d2-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f07d2-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f07d2-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f07d2-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f07d2-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<rect x="20" y="20" width="420" height="390" rx="12" class="caja"/>
+<text x="40" y="48" class="t t-xs">IMPERATIVO: cómo llegar</text>
+<rect x="40" y="64" width="380" height="34" rx="6" class="c-tra"/>
+<text x="56" y="86" class="t t-s t-mono k-tra">1. mkdir dist/produccion</text>
+<rect x="40" y="108" width="380" height="34" rx="6" class="c-tra"/>
+<text x="56" y="130" class="t t-s t-mono k-tra">2. escribir pedidos.env</text>
+<rect x="40" y="152" width="380" height="34" rx="6" class="c-tra"/>
+<text x="56" y="174" class="t t-s t-mono k-tra">3. arrancar 3 réplicas</text>
+<text x="40" y="218" class="t t-s t-b">1.ª vez:</text>
+<text x="110" y="218" class="t t-s" style="fill:var(--good)">funciona</text>
+<text x="40" y="244" class="t t-s t-b">2.ª vez:</text>
+<text x="110" y="244" class="t t-s" style="fill:var(--warm)">«la carpeta ya existe», o 6 réplicas</text>
+<text x="40" y="270" class="t t-s t-b">si alguien tocó algo:</text>
+<text x="40" y="290" class="t t-s" style="fill:var(--warm)">el script no se entera</text>
+<text x="40" y="330" class="t t-s t-m">Lo hacen: un script de shell, una lista de</text>
+<text x="40" y="350" class="t t-s t-m">pasos en un documento, clics en la consola.</text>
+<text x="40" y="384" class="t t-s t-b">El autor tiene que prever cada caso.</text>
+<rect x="460" y="20" width="420" height="390" rx="12" class="caja"/>
+<text x="480" y="48" class="t t-xs">DECLARATIVO: a dónde llegar</text>
+<rect x="480" y="64" width="380" height="92" rx="6" class="c-apl"/>
+<text x="496" y="86" class="t t-s t-mono k-apl">resource "local_file" "configuracion" {</text>
+<text x="496" y="108" class="t t-s t-mono k-apl">  content = "…REPLICAS=3…"</text>
+<text x="496" y="130" class="t t-s t-mono k-apl">}</text>
+<rect x="560" y="172" width="220" height="40" rx="8" class="caja"/>
+<text x="670.0" y="197.0" class="t t-b" text-anchor="middle">comparar deseado con real</text>
+<path d="M670 156L670 170" class="ln" marker-end="url(#f07d2-a)"/>
+<text x="480" y="240" class="t t-s t-b">1.ª vez:</text>
+<text x="550" y="240" class="t t-s" style="fill:var(--good)">crea el archivo (+)</text>
+<text x="480" y="266" class="t t-s t-b">2.ª vez:</text>
+<text x="550" y="266" class="t t-s" style="fill:var(--good)">No changes (no hace nada)</text>
+<text x="480" y="292" class="t t-s t-b">si alguien tocó algo:</text>
+<text x="480" y="312" class="t t-s" style="fill:var(--good)">lo descubre y lo vuelve al código</text>
+<text x="480" y="350" class="t t-s t-m">Lo hacen: OpenTofu, Terraform, Kubernetes,</text>
+<text x="480" y="370" class="t t-s t-m">CloudFormation, los playbooks de Ansible.</text>
+<text x="480" y="394" class="t t-s t-b">Idempotente: aplicar dos veces da lo mismo.</text>
+</svg></div><figcaption><b>Imperativo frente a declarativo.</b> A la izquierda, tres pasos (<code>mkdir</code>, escribir el archivo, arrancar tres réplicas): la primera vez funcionan, la segunda fallan o dejan seis réplicas, y si alguien tocó algo el guion no se entera. A la derecha, un bloque <code>resource</code> con el contenido deseado y una caja «comparar deseado con real»: la primera vez crea, la segunda dice <i>No changes</i> y, si alguien tocó algo, lo vuelve al código. Al pie, quién trabaja de cada forma.</figcaption></figure><div class="prose"><p>Kubernetes, que el <a href="05-kubernetes.html">capítulo 5</a> mostró, es declarativo: un manifiesto dice «tres réplicas» y el bucle de reconciliación hace que haya tres. OpenTofu y Terraform hacen lo mismo con lo que está fuera del clúster, con una diferencia: no reconcilian solos y todo el tiempo, sino cuando alguien corre el comando. Muchas herramientas declarativas tienen un poco de imperativo adentro (un guion de arranque, un paso previo), y está bien, mientras el resultado se describa como estado.</p></div></section>
+<section><h2>Terraform y OpenTofu: proveedores, recursos y estado</h2><div class="prose"><p><b>Terraform</b> es la herramienta de infraestructura como código más usada. HashiCorp la publicó el 28 de julio de 2014 como código abierto, y su primera versión sabía hablar con AWS y con DigitalOcean. Se escribe en <b>HCL</b> (<i>HashiCorp Configuration Language</i>, lenguaje de configuración de HashiCorp), un formato de bloques y atributos pensado para que lo lea una persona. <b>OpenTofu</b> es una bifurcación (<i>fork</i>) de Terraform que mantiene la Linux Foundation: usa el mismo lenguaje, los mismos proveedores y el mismo formato de estado, y su comando es <code>tofu</code> en lugar de <code>terraform</code>. En este curso usamos OpenTofu, y lo que se dice vale para los dos salvo donde se aclara.</p><h3>La licencia: por qué hay dos</h3><p>Hasta agosto de 2023, Terraform se publicaba con la <b>licencia pública de Mozilla 2.0</b> (<i>Mozilla Public License</i>, MPL 2.0), una licencia de código abierto. El 10 de agosto de 2023, HashiCorp anunció que sus productos pasaban, en las versiones siguientes, a la <b>licencia de fuente comercial</b> (<i>Business Source License</i>, BSL o BUSL 1.1), que deja leer y usar el código pero restringe ofrecerlo en productos que compitan con los de HashiCorp; las versiones ya publicadas siguieron bajo MPL. Un grupo de empresas y personas publicó un manifiesto y bifurcó la última versión con MPL bajo el nombre OpenTF. El 20 de septiembre de 2023 la Linux Foundation anunció el proyecto con su nombre definitivo, OpenTofu, y el 10 de enero de 2024 salió <b>OpenTofu 1.6.0</b>, su primera versión estable, con licencia MPL 2.0. Desde entonces los dos proyectos avanzan por separado: OpenTofu 1.7, en abril de 2024, agregó el cifrado del estado, que Terraform no trae. Para la mayoría de los equipos la diferencia práctica es la licencia y quién gobierna el proyecto; para quien construye un producto sobre la herramienta, la licencia decide.</p><h3>Las tres piezas</h3><p><b>Proveedores</b> (<i>providers</i>). OpenTofu no sabe crear nada por sí solo. Cada proveedor es un programa aparte que traduce los recursos a llamadas a una API: <code>hashicorp/aws</code> habla con AWS; <code>hashicorp/google</code>, con Google Cloud; <code>hashicorp/azurerm</code>, con Azure; <code>hashicorp/kubernetes</code>, con un clúster. Hay miles en los registros públicos (el de OpenTofu está en <code>registry.opentofu.org</code>). <code>tofu init</code> descarga los que pide la configuración y anota sus versiones exactas en <code>.terraform.lock.hcl</code>, que también se versiona.</p><p><b>Recursos</b> (<i>resources</i>). Cada bloque <code>resource "tipo" "nombre"</code> describe un objeto: una máquina, un bucket, un registro de DNS. La pareja <code>tipo.nombre</code> es su <b>dirección</b> (<i>address</i>): <code>local_file.configuracion</code>. Un recurso puede usar atributos de otro (<code>random_pet.sufijo.id</code>), y con eso OpenTofu arma el orden: primero lo que otros necesitan.</p><p><b>Estado</b> (<i>state</i>). Después de crear algo, OpenTofu anota en un archivo JSON, <code>terraform.tfstate</code>, qué creó y con qué identificador real: el id de la máquina, el nombre del bucket. El estado es el puente entre el código y el mundo. Sin él, OpenTofu no sabría que el bucket <code>pedidos-artefactos-proper-quokka</code> es suyo, ni si debe crearlo o ya existe.</p></div><figure class="fig fig-arquitectura" id="07-diagrama-3"><div class="lienzo"><svg viewBox="0 0 900 440" style="min-width:740px" role="img" aria-label="Las tres versiones de la infraestructura y quién las une. A la izquierda, el código: los archivos .tf en Git, lo que se quiere. Al centro, OpenTofu con sus proveedores (local, random, aws, google, azurerm), que traducen cada recurso a llamadas a una API. Arriba a la derecha, el estado: terraform.tfstate, lo que OpenTofu cree que existe, con el id de cada recurso. Abajo a la derecha, el mundo real: archivos, máquinas, buckets. plan lee el código y el estado, refresca el estado contra el mundo real y calcula la diferencia; apply la ejecuta por medio de los proveedores y guarda el estado nuevo. Un cambio a mano entra directo al mundo real, sin pasar por el código: eso es la deriva.">
+<defs><marker id="f07d3-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f07d3-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f07d3-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f07d3-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f07d3-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<rect x="20" y="150" width="190" height="110" rx="8" class="c-apl"/>
+<text x="115.0" y="195.0" class="t t-b k-apl" text-anchor="middle">El código</text>
+<text x="115.0" y="212.0" class="t t-xs t-m" text-anchor="middle">.tf en Git: lo que</text>
+<text x="115.0" y="226.0" class="t t-xs t-m" text-anchor="middle">se quiere (revisado en PR)</text>
+<rect x="300" y="110" width="270" height="220" rx="12" class="caja"/>
+<text x="435" y="138" class="t t-b" text-anchor="middle">OpenTofu</text>
+<text x="435" y="156" class="t t-xs t-m" text-anchor="middle">plan · apply</text>
+<rect x="325" y="175" width="220" height="36" rx="8" class="c-tra"/>
+<text x="435.0" y="198.0" class="t t-b k-tra" text-anchor="middle">proveedor local</text>
+<rect x="325" y="221" width="220" height="36" rx="8" class="c-tra"/>
+<text x="435.0" y="244.0" class="t t-b k-tra" text-anchor="middle">proveedor random</text>
+<rect x="325" y="267" width="220" height="36" rx="8" class="c-tra"/>
+<text x="435.0" y="290.0" class="t t-b k-tra" text-anchor="middle">proveedor aws · google · azurerm</text>
+<rect x="670" y="30" width="210" height="110" rx="8" class="d-sis"/>
+<text x="775.0" y="75.0" class="t t-b k-sis" text-anchor="middle">El estado</text>
+<text x="775.0" y="92.0" class="t t-xs t-m" text-anchor="middle">terraform.tfstate: lo</text>
+<text x="775.0" y="106.0" class="t t-xs t-m" text-anchor="middle">que cree que existe (ids)</text>
+<rect x="670" y="280" width="210" height="110" rx="8" class="d-casa"/>
+<text x="775.0" y="325.0" class="t t-b k-casa" text-anchor="middle">El mundo real</text>
+<text x="775.0" y="342.0" class="t t-xs t-m" text-anchor="middle">archivos, máquinas,</text>
+<text x="775.0" y="356.0" class="t t-xs t-m" text-anchor="middle">bases, buckets</text>
+<path d="M210 205L298 205" class="ln" style="stroke:var(--accent);" marker-end="url(#f07d3-b)"/>
+<text x="220" y="196" class="t t-xs" style="fill:var(--accent)">① lee</text>
+<path d="M570 150L668 100" class="ln" style="stroke:var(--accent);" marker-end="url(#f07d3-b)" marker-start="url(#f07d3-b)"/>
+<text x="612" y="92" class="t t-xs" text-anchor="middle" style="fill:var(--accent)">② lee</text>
+<text x="612" y="106" class="t t-xs" text-anchor="middle" style="fill:var(--accent)">⑤ guarda</text>
+<path d="M545 290L668 320" class="ln" style="stroke:var(--accent);" marker-end="url(#f07d3-b)" marker-start="url(#f07d3-b)"/>
+<text x="618" y="330" class="t t-xs" text-anchor="middle" style="fill:var(--accent)">③ refresca</text>
+<text x="618" y="344" class="t t-xs" text-anchor="middle" style="fill:var(--accent)">④ cambia</text>
+<path d="M775 228L775 278" class="ln ln-d" style="stroke:var(--warm);" marker-end="url(#f07d3-w)"/>
+<text x="785" y="252" class="t t-xs" style="fill:var(--warm)">cambio a mano</text>
+<text x="785" y="266" class="t t-xs t-b" style="fill:var(--warm)">= deriva</text>
+<path d="M840 228L840 160" class="ln ln-d" style="stroke:var(--warm);" marker-end="url(#f07d3-w)"/>
+<rect x="20" y="400" width="860" height="30" rx="8" class="caja" style="opacity:.8"/>
+<text x="36" y="420" class="t t-xs t-m">plan = ① ② ③ y la diferencia, sin cambiar nada. apply = el plan más ④ y ⑤. El estado es el puente: sin él, OpenTofu no sabe qué es suyo.</text>
+</svg></div><figcaption><b>El código, el estado y el mundo real.</b> A la izquierda, el código en Git (lo que se quiere). Al centro, OpenTofu con sus proveedores <code>local</code>, <code>random</code> y los de cada nube. Arriba a la derecha, el estado, con lo que OpenTofu cree que existe; abajo, el mundo real. Las flechas azules numeran el trabajo: ① leer el código, ② leer el estado, ③ refrescarlo contra el mundo real, ④ cambiar el mundo real y ⑤ guardar el estado nuevo. Una flecha naranja punteada entra directo al mundo real: un cambio a mano, la deriva.</figcaption></figure><div class="prose"><p>El proyecto del curso trae una configuración que funciona sin nube y sin cuenta, en <code>cap07_infraestructura_como_codigo/infra/</code>. Usa tres recursos que hacen de los reales: <code>random_pet</code> inventa un nombre único, como el de un bucket; <code>local_file</code> escribe el archivo de configuración que leería el servicio, con las mismas variables <code>VERSION</code> y <code>PUERTO</code> del <a href="01-que-es-devops.html">servidor del curso</a>; y <code>terraform_data</code>, que viene incluido, guarda en el estado la versión y las réplicas del despliegue.</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">resource "random_pet" "sufijo" {</span>
+<span class="ln">  length = 2</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln">resource "local_file" "configuracion" {</span>
+<span class="ln">  filename        = "${path.module}/dist/${var.ambiente}/pedidos.env"</span>
+<span class="ln">  file_permission = "0644"</span>
+<span class="ln">  content         = "VERSION=${var.version_servicio}\nPUERTO=8000\nREPLICAS=${var.replicas}\nARTEFACTOS=pedidos-artefactos-${random_pet.sufijo.id}\n"</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln">resource "terraform_data" "despliegue" {</span>
+<span class="ln">  input = {</span>
+<span class="ln">    servicio = "pedidos"</span>
+<span class="ln">    version  = var.version_servicio</span>
+<span class="ln">    replicas = var.replicas</span>
+<span class="ln">  }</span>
+<span class="ln">  triggers_replace = [var.ambiente]</span>
+<span class="ln">}</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Las variables están en <code>variables.tf</code>, con sus valores por omisión (<code>produccion</code>, <code>1.4.0</code>, 3 réplicas) y una validación: las réplicas van de 3 a 10, el rango del escalado automático. La variable se llama <code>version_servicio</code> porque <code>version</code> a secas es un nombre reservado del lenguaje. Junto a <code>infra/</code> está un <b>simulador del plan</b> escrito en Node, <code>simulador.mjs</code>, para quien no tiene OpenTofu: lee esos mismos archivos <code>.tf</code> (un subconjunto de HCL), guarda un estado con la forma del de OpenTofu en <code>infra/dist/simulador.tfstate.json</code> y escribe los archivos de verdad. La salida imita la de <code>tofu plan</code>, simplificada.</p></div></section>
+<section><h2><code>plan</code> y <code>apply</code>: ver el cambio antes de hacerlo</h2><div class="prose"><p>El trabajo con OpenTofu tiene dos tiempos. <code>tofu plan</code> lee el código y el estado, pregunta a cada proveedor cómo están los recursos de verdad (eso es <b>refrescar</b>, <i>refresh</i>) y muestra la diferencia, sin cambiar nada. <code>tofu apply</code> calcula el mismo plan, lo muestra, pide que escribas <code>yes</code> y lo ejecuta. El plan se puede correr cuantas veces se quiera, y en un equipo se corre en el pipeline de cada pull request para que quien revisa vea qué va a pasar en la infraestructura, no solo qué líneas cambiaron.</p></div><figure class="fig fig-flujo" id="07-diagrama-4"><div class="lienzo"><svg viewBox="0 0 900 520" style="min-width:760px" role="img" aria-label="El flujo de tofu plan y tofu apply para la versión 1.5.0. Participantes: Gonzalo, OpenTofu, el estado, el proveedor y el mundo real. Uno, Gonzalo corre tofu plan con version_servicio igual a 1.5.0. Dos, OpenTofu lee los archivos .tf y las variables. Tres, lee el estado. Cuatro, refresca: el proveedor lee cada recurso del mundo real. Cinco, OpenTofu compara y muestra el plan: el archivo se reemplaza y el despliegue cambia en el lugar; Plan: 1 to add, 1 to change, 1 to destroy. Seis, Gonzalo revisa y responde yes, o el pipeline aplica el plan guardado. Siete, en orden de dependencias, el proveedor borra y crea el archivo y actualiza el despliegue. Ocho, OpenTofu guarda el estado nuevo con el serial más uno. A la derecha, las fases: el plan solo lee, el apply cambia.">
+<defs><marker id="f07d4-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f07d4-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f07d4-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f07d4-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f07d4-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<rect x="25" y="14" width="130" height="38" rx="8" class="c-apl"/>
+<text x="90" y="38" class="t t-s t-b k-apl" text-anchor="middle">Gonzalo</text>
+<path d="M90 52V470" class="vida"/>
+<rect x="205" y="14" width="130" height="38" rx="8" class="caja"/>
+<text x="270" y="38" class="t t-s t-b" text-anchor="middle">OpenTofu</text>
+<path d="M270 52V470" class="vida"/>
+<rect x="385" y="14" width="130" height="38" rx="8" class="d-sis"/>
+<text x="450" y="38" class="t t-s t-b k-sis" text-anchor="middle">Estado</text>
+<path d="M450 52V470" class="vida"/>
+<rect x="545" y="14" width="130" height="38" rx="8" class="c-tra"/>
+<text x="610" y="38" class="t t-s t-b k-tra" text-anchor="middle">Proveedor</text>
+<path d="M610 52V470" class="vida"/>
+<rect x="695" y="14" width="130" height="38" rx="8" class="d-casa"/>
+<text x="760" y="38" class="t t-s t-b k-casa" text-anchor="middle">Mundo real</text>
+<path d="M760 52V470" class="vida"/>
+<path d="M90 86L266 86" class="ln" style="stroke:var(--accent);" marker-end="url(#f07d4-b)"/>
+<text x="100" y="80" class="t t-xs t-mono"><tspan style="font-family:var(--f-display)">①</tspan> tofu plan -var version_servicio=1.5.0</text>
+<rect x="276" y="110" width="10" height="30" rx="2" class="c-apl"/>
+<text x="296" y="124" class="t t-xs"><tspan style="font-family:var(--f-display)">②</tspan> lee los .tf y las variables</text>
+<path d="M270 166L446 166" class="ln" style="stroke:var(--accent);" marker-end="url(#f07d4-b)"/>
+<text x="290" y="160" class="t t-xs"><tspan style="font-family:var(--f-display)">③</tspan> lee el estado (serial 1)</text>
+<path d="M270 206L606 206" class="ln" style="stroke:var(--accent);" marker-end="url(#f07d4-b)"/>
+<text x="290" y="200" class="t t-xs"><tspan style="font-family:var(--f-display)">④</tspan> refrescar: ¿cómo está cada recurso?</text>
+<path d="M610 218L756 218" class="ln" style="stroke:var(--accent);" marker-end="url(#f07d4-b)"/>
+<text x="620" y="212" class="t t-xs t-mono">Read</text>
+<path d="M756 236L614 236" class="ln" marker-end="url(#f07d4-a)"/>
+<text x="640" y="252" class="t t-xs t-m">existe, sin cambios</text>
+<path d="M270 282L94 282" class="ln" style="stroke:var(--good);" marker-end="url(#f07d4-g)"/>
+<text x="110" y="276" class="t t-xs"><tspan style="font-family:var(--f-display)">⑤</tspan> el plan: -/+ archivo · ~ despliegue</text>
+<text x="110" y="296" class="t t-xs t-mono">Plan: 1 to add, 1 to change, 1 to destroy.</text>
+<path d="M90 336L266 336" class="ln" style="stroke:var(--accent);" marker-end="url(#f07d4-b)"/>
+<text x="100" y="330" class="t t-xs"><tspan style="font-family:var(--f-display)">⑥</tspan> revisa y escribe «yes»</text>
+<path d="M270 380L606 380" class="ln" style="stroke:var(--warm);" marker-end="url(#f07d4-w)"/>
+<text x="290" y="374" class="t t-xs"><tspan style="font-family:var(--f-display)">⑦</tspan> en orden: borrar y crear el archivo, actualizar el despliegue</text>
+<path d="M610 394L756 394" class="ln" style="stroke:var(--warm);" marker-end="url(#f07d4-w)"/>
+<text x="620" y="388" class="t t-xs t-mono">Delete · Create · Update</text>
+<path d="M270 434L446 434" class="ln" style="stroke:var(--warm);" marker-end="url(#f07d4-w)"/>
+<text x="290" y="428" class="t t-xs"><tspan style="font-family:var(--f-display)">⑧</tspan> guarda el estado nuevo (serial 2)</text>
+<rect x="842" y="70" width="46" height="230" rx="6" class="d-sis"/>
+<text x="865" y="190" class="t t-xs k-sis" text-anchor="middle" style="writing-mode:vertical-rl">PLAN</text>
+<rect x="842" y="320" width="46" height="140" rx="6" class="d-casa"/>
+<text x="865" y="395" class="t t-xs k-casa" text-anchor="middle" style="writing-mode:vertical-rl">APPLY</text>
+<text x="20" y="500" class="t t-xs t-m">El plan no cambia nada: se puede correr cuantas veces se quiera, también en el pipeline de cada pull request.</text>
+</svg></div><figcaption><b>El plan y la aplicación de la 1.5.0.</b> Cinco participantes: Gonzalo, OpenTofu, el estado, el proveedor y el mundo real. ① Gonzalo corre <code>tofu plan -var version_servicio=1.5.0</code>. ② OpenTofu lee los <code>.tf</code> y las variables. ③ Lee el estado (serial 1). ④ Refresca: el proveedor lee cada recurso. ⑤ Muestra el plan: el archivo se reemplaza y el despliegue cambia en el lugar. ⑥ Gonzalo revisa y escribe <code>yes</code>. ⑦ El proveedor borra y crea el archivo y actualiza el despliegue, en orden de dependencias. ⑧ OpenTofu guarda el estado con el serial 2. A la derecha, dos fases: el plan solo lee; el apply cambia.</figcaption></figure><div class="prose"><p>El plan marca cada recurso con un símbolo, y leerlos bien es la mitad del oficio:</p><ul><li><code>+</code> <b>crear</b> (<i>create</i>): el recurso no está en el estado.</li><li><code>~</code> <b>cambiar en el lugar</b> (<i>update in-place</i>): el proveedor sabe modificarlo sin destruirlo, y su id se conserva.</li><li><code>-</code> <b>destruir</b> (<i>destroy</i>): está en el estado y ya no en el código.</li><li><code>-/+</code> <b>reemplazar</b> (<i>replace</i>): cambió un atributo que el proveedor no sabe modificar, marcado con <code># forces replacement</code>. Se destruye y se crea de nuevo, con otro id.</li></ul><p>Con la 1.5.0 aparecen dos de esos símbolos. El contenido del archivo cambia, y el proveedor <code>local</code> no edita archivos: los reemplaza. El <code>input</code> de <code>terraform_data</code> también cambia, pero ese recurso sí se actualiza en el lugar. Esta es la parte central de la salida real del simulador, con los id recortados:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">  # local_file.configuracion must be replaced</span>
+<span class="ln">-/+ resource "local_file" "configuracion" {</span>
+<span class="ln">      ~ content              = &lt;&lt;-EOT</span>
+<span class="ln">          - VERSION=1.4.0</span>
+<span class="ln">          + VERSION=1.5.0</span>
+<span class="ln">            PUERTO=8000</span>
+<span class="ln">            REPLICAS=3</span>
+<span class="ln">            ARTEFACTOS=pedidos-artefactos-proper-quokka</span>
+<span class="ln">        EOT # forces replacement</span>
+<span class="ln">        filename             = "./dist/produccion/pedidos.env"</span>
+<span class="ln">      ~ id                   = "8f3b…" -&gt; (known after apply)</span>
+<span class="ln">        # (2 unchanged attributes hidden)</span>
+<span class="ln">    }</span>
+<span class="ln"></span>
+<span class="ln">  # terraform_data.despliegue will be updated in-place</span>
+<span class="ln">  ~ resource "terraform_data" "despliegue" {</span>
+<span class="ln">        id               = "a2c9…"</span>
+<span class="ln">      ~ input            = { replicas = 3, servicio = "pedidos", version = "1.4.0" } -&gt; { replicas = 3, servicio = "pedidos", version = "1.5.0" }</span>
+<span class="ln">      ~ output           = { replicas = 3, servicio = "pedidos", version = "1.4.0" } -&gt; (known after apply)</span>
+<span class="ln">        # (1 unchanged attribute hidden)</span>
+<span class="ln">    }</span>
+<span class="ln"></span>
+<span class="ln">Plan: 1 to add, 1 to change, 1 to destroy.</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 23 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><p><code>(known after apply)</code> quiere decir que el valor no se sabe hasta crear el recurso: el id nuevo del archivo, por ejemplo. Un reemplazo, además, arrastra a quien depende de él: si cambias <code>length</code> de <code>random_pet</code>, su nombre pasa a ser desconocido, y el archivo que lo usa en su contenido también debe reemplazarse. En un archivo de prueba no importa; en la nube, un <code>-/+</code> sobre una base de datos es perder sus datos, y por eso las líneas <code>-/+</code> y <code>-</code> se leen dos veces. OpenTofu ofrece un seguro para esos casos, <code>lifecycle { prevent_destroy = true }</code>, que hace fallar cualquier plan que destruya el recurso.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>El primer plan y la versión 1.5.0, con el simulador</h3></div><p>Vas a correr el simulador sobre <code>infra/</code>: el primer plan, la aplicación y el plan de la 1.5.0. Necesitas Node 22.18 o más nuevo; el proyecto no lleva <code>npm install</code> ni pide OpenTofu. Si ya tienes el proyecto descomprimido, empieza en el <code>cd</code>.</p><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>curl.exe -L -o pedidos-devops.zip https://aaramirez.github.io/devops/pedidos-devops.zip</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>tar -xf pedidos-devops.zip</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>cd pedidos-devops</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap07_infraestructura_como_codigo/simulador.mjs plan</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap07_infraestructura_como_codigo/simulador.mjs apply -auto-approve</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>Get-Content cap07_infraestructura_como_codigo/infra/dist/produccion/pedidos.env</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap07_infraestructura_como_codigo/simulador.mjs plan</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap07_infraestructura_como_codigo/simulador.mjs plan -var version_servicio=1.5.0</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap07_infraestructura_como_codigo/simulador.mjs plan -var replicas=12</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>curl -L -o pedidos-devops.zip https://aaramirez.github.io/devops/pedidos-devops.zip</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>unzip pedidos-devops.zip</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>cd pedidos-devops</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap07_infraestructura_como_codigo/simulador.mjs plan</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap07_infraestructura_como_codigo/simulador.mjs apply -auto-approve</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>cat cap07_infraestructura_como_codigo/infra/dist/produccion/pedidos.env</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap07_infraestructura_como_codigo/simulador.mjs plan</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap07_infraestructura_como_codigo/simulador.mjs plan -var version_servicio=1.5.0</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap07_infraestructura_como_codigo/simulador.mjs plan -var replicas=12</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps"><li><span>En el primer plan, cuenta los <code>+</code> y busca qué valores salen como <code>(known after apply)</code>.</span></li><li><span>Después del <code>apply</code>, mira el archivo y el nombre que eligió <code>random_pet</code>.</span></li><li><span>Compara el plan sin cambios con el de la 1.5.0: qué recurso se reemplaza, cuál cambia en el lugar y por qué.</span></li><li><span>Lee el error de <code>-var replicas=12</code>.</span></li></ol><p><b>Qué observar:</b> el primer plan termina en <code>Plan: 3 to add, 0 to change, 0 to destroy.</code>, con el contenido del archivo y el nombre del bucket en <code>(known after apply)</code>, porque dependen de un nombre que todavía no existe. El <code>apply</code> imprime <code>Apply complete! Resources: 3 added, 0 changed, 0 destroyed.</code> y el archivo tiene <code>VERSION=1.4.0</code>, <code>REPLICAS=3</code> y <code>ARTEFACTOS=pedidos-artefactos-</code> seguido de dos palabras (el nombre cambia en cada corrida). El segundo plan dice <code>No changes. Your infrastructure matches the configuration.</code>: eso es la idempotencia. El de la 1.5.0 muestra <code>-/+</code> en el archivo, con la línea de <code>VERSION</code> marcada, <code>~</code> en el despliegue y <code>Plan: 1 to add, 1 to change, 1 to destroy.</code>. El último termina con <code>Las réplicas van de 3 a 10.</code>: la validación detiene el plan antes de calcularlo. No apliques la 1.5.0 todavía: la práctica de la deriva parte de la 1.4.0.</p></div><div class="lab" id="07-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3>El plan y la aplicación de un cambio: edita la configuración y mira qué recursos se crean, cambian o destruyen</h3></div><p class="hint">Parte de la 1.4.0 aplicada. Cambia la versión, las réplicas, el ambiente o las palabras del nombre de <code>random_pet</code>, o borra el bloque del despliegue, y mira el plan: qué lleva <code>+</code>, <code>~</code>, <code>-</code> o <code>-/+</code>, y el resumen. Toca «tofu apply» para aplicarlo y ver cómo cambia el estado, y vuelve a mirar el plan: sin cambios en el código, ya no hay nada que hacer.</p><style>
+[id="07-lab-1"] .c7p-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px;margin-top:10px}
+[id="07-lab-1"] .c7p-rot{font:700 .7rem var(--f-display);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);display:block;margin:0 0 6px}
+[id="07-lab-1"] .c7p-caja{border:1.5px solid var(--line);border-radius:10px;background:var(--card);padding:10px 12px;min-width:0}
+[id="07-lab-1"] pre.c7p-cod{margin:0;font:400 .74rem/1.5 var(--f-mono);white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink)}
+[id="07-lab-1"] .c7p-cod b{background:var(--mark);font-weight:600}
+[id="07-lab-1"] .c7p-cod .c{color:var(--muted)}
+[id="07-lab-1"] .c7p-res{display:flex;gap:8px;align-items:flex-start;border-bottom:1px solid var(--line);padding:6px 0;font:400 .8rem var(--f-body)}
+[id="07-lab-1"] .c7p-res:last-child{border-bottom:0}
+[id="07-lab-1"] .c7p-sim{font:700 .85rem var(--f-mono);min-width:2.6em;text-align:center;border-radius:6px;padding:1px 4px}
+[id="07-lab-1"] .c7p-sim.crear{color:var(--good);background:var(--good-soft)}
+[id="07-lab-1"] .c7p-sim.actualizar{color:var(--accent);background:var(--accent-soft)}
+[id="07-lab-1"] .c7p-sim.destruir,[id="07-lab-1"] .c7p-sim.reemplazar{color:var(--warm);background:var(--warm-soft)}
+[id="07-lab-1"] .c7p-sim.nada{color:var(--muted)}
+[id="07-lab-1"] .c7p-res code{font-size:.76rem;overflow-wrap:anywhere}
+[id="07-lab-1"] .c7p-det{display:block;color:var(--muted);font-size:.75rem;margin-top:2px;overflow-wrap:anywhere}
+[id="07-lab-1"] .c7p-resumen{font:700 .85rem var(--f-mono);margin-top:8px}
+[id="07-lab-1"] .c7p-estado{font:400 .75rem/1.5 var(--f-mono);color:var(--muted);overflow-wrap:anywhere}
+[id="07-lab-1"] .ctl select{grid-column:1/-1;font:500 .85rem var(--f-body);padding:4px 6px;border-radius:6px;border:1px solid var(--line);background:var(--paper);color:var(--ink)}
+[id="07-lab-1"] .c7p-check{display:flex;gap:6px;align-items:center;font:500 .86rem var(--f-display)}
+[id="07-lab-1"] .readout.texto{display:block;line-height:1.55;font-family:var(--f-body)}
+</style>
+<p class="hint">Simulado, con las reglas de <code>plan.mjs</code> y la configuración de <code>infra/</code>. El estado inicial es el de la práctica: la 1.4.0 aplicada, con el nombre <code>proper-quokka</code>.</p>
+<div class="ctls">
+  <label class="ctl"><span>Versión del servicio</span><output id="c7p-o-ver">1.4.0</output>
+    <select id="c7p-ver" aria-label="Versión del servicio"><option>1.4.0</option><option>1.5.0</option></select></label>
+  <label class="ctl"><span>Réplicas</span><output id="c7p-o-rep">3</output>
+    <input type="range" id="c7p-rep" min="3" max="10" step="1" value="3" aria-label="Réplicas"></label>
+  <label class="ctl"><span>Ambiente</span><output id="c7p-o-amb">produccion</output>
+    <select id="c7p-amb" aria-label="Ambiente"><option>desarrollo</option><option>pruebas</option><option>preproduccion</option><option selected>produccion</option></select></label>
+  <label class="ctl"><span>Palabras del nombre (random_pet length)</span><output id="c7p-o-len">2</output>
+    <input type="range" id="c7p-len" min="1" max="3" step="1" value="2" aria-label="Palabras del nombre"></label>
+</div>
+<label class="c7p-check" style="margin-top:8px"><input type="checkbox" id="c7p-desp" checked> El bloque <code>terraform_data.despliegue</code> está en el código</label>
+<div class="btns" style="margin-top:10px">
+  <button type="button" class="primary" id="c7p-aplicar">tofu apply</button>
+  <button type="button" id="c7p-vacio">Empezar sin estado</button>
+  <button type="button" id="c7p-reiniciar">Volver a la 1.4.0 aplicada</button>
+</div>
+<div class="c7p-grid">
+  <div class="c7p-caja"><span class="c7p-rot">main.tf (lo que cambiaste, resaltado)</span><pre class="c7p-cod" id="c7p-cod"></pre></div>
+  <div class="c7p-caja"><span class="c7p-rot">tofu plan</span><div id="c7p-plan"></div><div class="c7p-resumen" id="c7p-resumen"></div></div>
+</div>
+<div class="c7p-caja" style="margin-top:12px"><span class="c7p-rot">El estado (terraform.tfstate), resumido</span><div class="c7p-estado" id="c7p-estado"></div></div>
+<div class="readout texto" id="c7p-out" aria-live="polite"></div></div></section>
+<section><h2>Módulos reutilizables</h2><div class="prose"><p>Tienda Ejemplo tiene cuatro ambientes: <code>desarrollo</code>, <code>pruebas</code>, <code>preproduccion</code> y <code>produccion</code>. Copiar <code>infra/</code> cuatro veces funcionaría una semana; a la segunda corrección, alguna copia quedaría atrás. La salida es un <b>módulo</b> (<i>module</i>): una carpeta con archivos <code>.tf</code> que recibe variables y devuelve salidas, como una función recibe parámetros y devuelve un valor. La configuración que corres, la carpeta donde ejecutas <code>tofu</code>, es el <b>módulo raíz</b> (<i>root module</i>); los que llama son módulos hijos.</p><p>El proyecto trae los dos lados. <code>modulos/ambiente/</code> tiene los mismos tres recursos de <code>infra/</code>, con el nombre del ambiente como prefijo de <code>random_pet</code>. <code>ambientes/main.tf</code> lo llama una vez por ambiente con <code>for_each</code> sobre un mapa:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">locals {</span>
+<span class="ln">  ambientes = {</span>
+<span class="ln">    desarrollo    = { version = "1.5.0", replicas = 1 }</span>
+<span class="ln">    pruebas       = { version = "1.5.0", replicas = 1 }</span>
+<span class="ln">    preproduccion = { version = "1.5.0", replicas = 2 }</span>
+<span class="ln">    produccion    = { version = "1.4.0", replicas = 3 }</span>
+<span class="ln">  }</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln">module "ambiente" {</span>
+<span class="ln">  source   = "../modulos/ambiente"</span>
+<span class="ln">  for_each = local.ambientes</span>
+<span class="ln"></span>
+<span class="ln">  nombre           = each.key</span>
+<span class="ln">  version_servicio = each.value.version</span>
+<span class="ln">  replicas         = each.value.replicas</span>
+<span class="ln">  carpeta          = "${path.module}/dist"</span>
+<span class="ln">}</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Cada copia tiene su dirección, <code>module.ambiente["produccion"].local_file.configuracion</code>, y su parte del estado. Arreglar el módulo arregla los cuatro ambientes en el próximo plan, y el plan dice exactamente en cuáles cambia algo. El simulador del capítulo no entiende módulos ni <code>for_each</code>: esta carpeta se corre con OpenTofu.</p></div><figure class="fig fig-arquitectura" id="07-diagrama-5"><div class="lienzo"><svg viewBox="0 0 900 430" style="min-width:740px" role="img" aria-label="Un módulo reutilizable para los cuatro ambientes. Arriba, el módulo raíz ambientes/main.tf con un mapa de cuatro ambientes: desarrollo, pruebas y preproduccion con la 1.5.0 y una o dos réplicas, y produccion con la 1.4.0 y tres réplicas. Un solo bloque module con for_each llama cuatro veces al módulo modulos/ambiente. Abajo, cuatro copias del módulo, cada una con sus tres recursos: random_pet, local_file y terraform_data, y sus salidas archivo y bucket. Las entradas del módulo son nombre, version_servicio, replicas y carpeta.">
+<defs><marker id="f07d5-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f07d5-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f07d5-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f07d5-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f07d5-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<rect x="200" y="16" width="500" height="120" rx="10" class="c-apl"/>
+<text x="450" y="40" class="t t-b k-apl" text-anchor="middle">módulo raíz: ambientes/main.tf</text>
+<text x="220" y="66" class="t t-s t-mono k-apl">module "ambiente" {</text>
+<text x="220" y="86" class="t t-s t-mono k-apl">  source   = "../modulos/ambiente"</text>
+<text x="220" y="106" class="t t-s t-mono k-apl">  for_each = local.ambientes</text>
+<text x="220" y="126" class="t t-s t-mono k-apl">}</text>
+<path d="M450 136L120 176" class="ln" marker-end="url(#f07d5-a)"/>
+<rect x="20" y="180" width="200" height="190" rx="10" class="caja"/>
+<text x="120" y="202" class="t t-xs t-mono" text-anchor="middle">module.ambiente["desarrollo"]</text>
+<text x="120" y="222" class="t t-s t-b" text-anchor="middle">1.5.0 · 1 réplica</text>
+<rect x="40" y="236" width="160" height="26" rx="5" class="c-tra"/>
+<text x="120" y="254" class="t t-xs t-mono k-tra" text-anchor="middle">random_pet</text>
+<rect x="40" y="270" width="160" height="26" rx="5" class="c-tra"/>
+<text x="120" y="288" class="t t-xs t-mono k-tra" text-anchor="middle">local_file</text>
+<rect x="40" y="304" width="160" height="26" rx="5" class="c-tra"/>
+<text x="120" y="322" class="t t-xs t-mono k-tra" text-anchor="middle">terraform_data</text>
+<text x="120" y="356" class="t t-xs t-m" text-anchor="middle">salidas: archivo, bucket</text>
+<path d="M450 136L340 176" class="ln" marker-end="url(#f07d5-a)"/>
+<rect x="240" y="180" width="200" height="190" rx="10" class="caja"/>
+<text x="340" y="202" class="t t-xs t-mono" text-anchor="middle">module.ambiente["pruebas"]</text>
+<text x="340" y="222" class="t t-s t-b" text-anchor="middle">1.5.0 · 1 réplica</text>
+<rect x="260" y="236" width="160" height="26" rx="5" class="c-tra"/>
+<text x="340" y="254" class="t t-xs t-mono k-tra" text-anchor="middle">random_pet</text>
+<rect x="260" y="270" width="160" height="26" rx="5" class="c-tra"/>
+<text x="340" y="288" class="t t-xs t-mono k-tra" text-anchor="middle">local_file</text>
+<rect x="260" y="304" width="160" height="26" rx="5" class="c-tra"/>
+<text x="340" y="322" class="t t-xs t-mono k-tra" text-anchor="middle">terraform_data</text>
+<text x="340" y="356" class="t t-xs t-m" text-anchor="middle">salidas: archivo, bucket</text>
+<path d="M450 136L560 176" class="ln" marker-end="url(#f07d5-a)"/>
+<rect x="460" y="180" width="200" height="190" rx="10" class="caja"/>
+<text x="560" y="202" class="t t-xs t-mono" text-anchor="middle">["preproduccion"]</text>
+<text x="560" y="222" class="t t-s t-b" text-anchor="middle">1.5.0 · 2 réplicas</text>
+<rect x="480" y="236" width="160" height="26" rx="5" class="c-tra"/>
+<text x="560" y="254" class="t t-xs t-mono k-tra" text-anchor="middle">random_pet</text>
+<rect x="480" y="270" width="160" height="26" rx="5" class="c-tra"/>
+<text x="560" y="288" class="t t-xs t-mono k-tra" text-anchor="middle">local_file</text>
+<rect x="480" y="304" width="160" height="26" rx="5" class="c-tra"/>
+<text x="560" y="322" class="t t-xs t-mono k-tra" text-anchor="middle">terraform_data</text>
+<text x="560" y="356" class="t t-xs t-m" text-anchor="middle">salidas: archivo, bucket</text>
+<path d="M450 136L780 176" class="ln" marker-end="url(#f07d5-a)"/>
+<rect x="680" y="180" width="200" height="190" rx="10" class="caja"/>
+<text x="780" y="202" class="t t-xs t-mono" text-anchor="middle">module.ambiente["produccion"]</text>
+<text x="780" y="222" class="t t-s t-b" text-anchor="middle">1.4.0 · 3 réplicas</text>
+<rect x="700" y="236" width="160" height="26" rx="5" class="c-tra"/>
+<text x="780" y="254" class="t t-xs t-mono k-tra" text-anchor="middle">random_pet</text>
+<rect x="700" y="270" width="160" height="26" rx="5" class="c-tra"/>
+<text x="780" y="288" class="t t-xs t-mono k-tra" text-anchor="middle">local_file</text>
+<rect x="700" y="304" width="160" height="26" rx="5" class="c-tra"/>
+<text x="780" y="322" class="t t-xs t-mono k-tra" text-anchor="middle">terraform_data</text>
+<text x="780" y="356" class="t t-xs t-m" text-anchor="middle">salidas: archivo, bucket</text>
+<rect x="20" y="386" width="860" height="34" rx="8" class="caja" style="opacity:.8"/>
+<text x="36" y="408" class="t t-xs t-m">Entradas del módulo: nombre, version_servicio, replicas y carpeta. Arreglar el módulo una vez arregla los cuatro ambientes.</text>
+</svg></div><figcaption><b>Un módulo para los cuatro ambientes.</b> Arriba, el bloque <code>module "ambiente"</code> del módulo raíz con <code>for_each = local.ambientes</code>. Abajo, cuatro copias del módulo: desarrollo y pruebas con la 1.5.0 y 1 réplica, preproduccion con la 1.5.0 y 2, produccion con la 1.4.0 y 3. Cada copia tiene sus tres recursos (<code>random_pet</code>, <code>local_file</code> y <code>terraform_data</code>) y sus salidas, <code>archivo</code> y <code>bucket</code>.</figcaption></figure><div class="prose"><p>Los módulos se comparten. Un <code>source</code> puede ser una carpeta local, un repositorio de Git con una etiqueta (<code>git::https://git.tienda.ejemplo.com/plataforma/modulos.git//ambiente?ref=v2.1.0</code>) o un registro público, donde hay módulos mantenidos para armar una red o un clúster en cada nube. La regla de siempre: un módulo compartido se fija a una versión, igual que una dependencia, y sube de versión con un pull request. Un buen módulo es pequeño y tiene opiniones: pide solo lo que cambia entre usos y decide lo demás, como el cifrado o las etiquetas obligatorias. Así, la ingeniería de plataforma del <a href="01-que-es-devops.html">capítulo 1</a> se vuelve concreta: el equipo de Gonzalo publica módulos, y quien necesita un ambiente nuevo escribe un bloque de diez líneas.</p></div></section>
+<section><h2>El estado remoto y los bloqueos</h2><div class="prose"><p>Mientras Gonzalo trabaja solo, el estado puede vivir en su disco. El día que Diego también aplica cambios, aparecen tres problemas. El estado de Gonzalo no está en la máquina de Diego, así que el plan de Diego cree que no existe nada y propone crearlo todo otra vez. Si los dos aplican a la vez, uno escribe su estado encima del otro. Y el estado guarda en texto plano todo lo que los proveedores devuelven, a veces contraseñas de bases de datos: un archivo así no va en un portátil ni en Git.</p><p>La solución es el <b>estado remoto</b> (<i>remote state</i>): un <b>backend</b> guarda el estado en un lugar compartido. En AWS se usa un bucket de S3; en Google Cloud, uno de Cloud Storage (<code>gcs</code>); en Azure, un contenedor de Blob Storage (<code>azurerm</code>); y hay backends para Kubernetes, PostgreSQL o un servidor HTTP, además de los servicios administrados como HCP Terraform. El proyecto trae uno para leer, <code>remoto/backend.tf</code>, que pide una cuenta de AWS y no se corre:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">terraform {</span>
+<span class="ln">  backend "s3" {</span>
+<span class="ln">    bucket       = "tienda-ejemplo-estado-opentofu"</span>
+<span class="ln">    key          = "pedidos/produccion/terraform.tfstate"</span>
+<span class="ln">    region       = "us-east-1"</span>
+<span class="ln">    encrypt      = true</span>
+<span class="ln">    use_lockfile = true</span>
+<span class="ln">  }</span>
+<span class="ln">}</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>El segundo problema lo resuelve el <b>bloqueo del estado</b> (<i>state locking</i>). Antes de una operación que escribe, OpenTofu toma un candado; si ya lo tiene otro, se detiene. Con <code>use_lockfile</code>, el backend de S3 crea un archivo <code>.tflock</code> junto al estado con una escritura condicional, que falla si el archivo ya existe; antes se usaba una tabla de DynamoDB (<code>dynamodb_table</code>), y la documentación de OpenTofu dice que no piensa retirar ninguna de las dos opciones. Los backends de Google Cloud y Azure bloquean con su propio almacenamiento. El tercer problema se ataca con cifrado en el bucket (<code>encrypt</code>), permisos estrictos sobre él y, en OpenTofu, el <b>cifrado del estado</b> (<i>state encryption</i>), que cifra el archivo antes de que salga de la máquina.</p></div><figure class="fig fig-flujo" id="07-diagrama-6"><div class="lienzo"><svg viewBox="0 0 900 470" style="min-width:760px" role="img" aria-label="El estado remoto y el bloqueo. Tres participantes: Gonzalo, Diego y el bucket de S3 con el estado y su archivo de bloqueo. Uno, Gonzalo corre tofu apply: OpenTofu crea el archivo de bloqueo en el bucket con una escritura condicional y lo consigue. Dos, Diego corre tofu apply un momento después: su escritura condicional falla porque el bloqueo ya existe, y recibe Error acquiring the state lock con el ID y el nombre de quien lo tiene. Tres, Gonzalo termina, escribe el estado nuevo, serial 8, y borra el bloqueo. Cuatro, Diego vuelve a correr, toma el bloqueo, lee el serial 8 y su plan parte del estado que dejó Gonzalo. Sin bloqueo, los dos habrían escrito encima y uno habría perdido sus cambios.">
+<defs><marker id="f07d6-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f07d6-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f07d6-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f07d6-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f07d6-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<rect x="60.0" y="14" width="120" height="38" rx="8" class="c-apl"/>
+<text x="120" y="38" class="t t-s t-b k-apl" text-anchor="middle">Gonzalo</text>
+<path d="M120 52V430" class="vida"/>
+<rect x="325.0" y="14" width="250" height="38" rx="8" class="d-sis"/>
+<text x="450" y="38" class="t t-s t-b k-sis" text-anchor="middle">bucket S3: estado + .tflock</text>
+<path d="M450 52V430" class="vida"/>
+<rect x="720.0" y="14" width="120" height="38" rx="8" class="c-apl"/>
+<text x="780" y="38" class="t t-s t-b k-apl" text-anchor="middle">Diego</text>
+<path d="M780 52V430" class="vida"/>
+<path d="M120 96L444 96" class="ln" style="stroke:var(--accent);" marker-end="url(#f07d6-b)"/>
+<text x="132" y="88" class="t t-xs"><tspan style="font-family:var(--f-display)">①</tspan> apply: crear el .tflock (si no existe)</text>
+<path d="M450 116L126 116" class="ln" style="stroke:var(--good);" marker-end="url(#f07d6-g)"/>
+<text x="140" y="132" class="t t-xs" style="fill:var(--good)">bloqueo tomado · lee el estado (serial 7)</text>
+<path d="M780 176L456 176" class="ln" style="stroke:var(--accent);" marker-end="url(#f07d6-b)"/>
+<text x="470" y="168" class="t t-xs"><tspan style="font-family:var(--f-display)">②</tspan> apply: crear el .tflock</text>
+<path d="M450 196L774 196" class="ln" style="stroke:var(--warm);" marker-end="url(#f07d6-w)"/>
+<text x="470" y="214" class="t t-xs t-mono" style="fill:var(--warm)">ya existe: Error acquiring the state lock</text>
+<text x="470" y="230" class="t t-xs t-mono t-m">Who: gonzalo@… · ID: 4f1c…</text>
+<path d="M120 280L444 280" class="ln" style="stroke:var(--accent);" marker-end="url(#f07d6-b)"/>
+<text x="132" y="272" class="t t-xs"><tspan style="font-family:var(--f-display)">③</tspan> escribe el estado (serial 8) y borra el .tflock</text>
+<path d="M780 350L456 350" class="ln" style="stroke:var(--accent);" marker-end="url(#f07d6-b)"/>
+<text x="470" y="342" class="t t-xs"><tspan style="font-family:var(--f-display)">④</tspan> otra vez: bloqueo tomado</text>
+<path d="M450 370L774 370" class="ln" style="stroke:var(--good);" marker-end="url(#f07d6-g)"/>
+<text x="470" y="388" class="t t-xs" style="fill:var(--good)">lee el serial 8: su plan parte de lo de Gonzalo</text>
+<rect x="20" y="440" width="860" height="26" rx="8" class="caja" style="opacity:.8"/>
+<text x="36" y="458" class="t t-xs t-m">En AWS: S3 con use_lockfile (o DynamoDB). En Google Cloud y Azure, sus backends bloquean con el propio almacenamiento.</text>
+</svg></div><figcaption><b>El estado remoto y su bloqueo.</b> Tres participantes: Gonzalo, el bucket de S3 con el estado y el <code>.tflock</code>, y Diego. ① Gonzalo corre <code>apply</code>: el <code>.tflock</code> no existía y lo crea; lee el serial 7. ② Diego corre <code>apply</code> un momento después: el <code>.tflock</code> ya existe y recibe <i>Error acquiring the state lock</i>, con el ID y el nombre de quien lo tiene. ③ Gonzalo escribe el serial 8 y borra el <code>.tflock</code>. ④ Diego vuelve a correr, toma el bloqueo y lee el serial 8: su plan parte de lo que dejó Gonzalo.</figcaption></figure><div class="prose"><p>El simulador imita el bloqueo del backend local de OpenTofu con un archivo <code>.lock.info</code> junto al estado. <code>node cap07_infraestructura_como_codigo/simulador.mjs bloquear 30</code> lo toma durante 30 segundos, como un <code>apply</code> largo; un <code>apply</code> en otra terminal termina así (con tu usuario y tu máquina en <code>Who</code>):</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">Error: Error acquiring the state lock</span>
+<span class="ln"></span>
+<span class="ln">Lock Info:</span>
+<span class="ln">  ID:        0d01e09e-fd8f-4287-9d13-178903bfb954</span>
+<span class="ln">  Operation: OperationTypeApply</span>
+<span class="ln">  Who:       gonzalo@portatil</span>
+<span class="ln">  Version:   simulador-cap07</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Si un proceso muere con el candado tomado, el bloqueo queda huérfano y se quita con <code>tofu force-unlock</code> y el ID. Ese comando existe para emergencias: quitar el candado de un <code>apply</code> que sí está corriendo es justamente el choque que el candado evita. En un equipo maduro casi nadie aplica desde su portátil: el pipeline corre el plan en cada pull request, alguien lo aprueba y el mismo pipeline aplica el plan guardado (<code>tofu plan -out=plan.bin</code> y luego <code>tofu apply plan.bin</code>), con permisos que las personas no tienen. Ese camino de un cambio por los ambientes es el tema del <a href="11-cambios-en-produccion.html">capítulo 11</a>.</p></div></section>
+<section><h2>Deriva (<i>drift</i>): cuando alguien cambió algo a mano</h2><div class="prose"><p>Un martes a las dos de la madrugada, la API responde lento y alguien del equipo de guardia entra al servidor y sube <code>REPLICAS</code> de 3 a 5 en el archivo de configuración. Resuelve el apuro y se va a dormir. Desde ese momento, el código dice 3, el estado dice 3 y el mundo real dice 5. Esa diferencia entre lo que describe el código y lo que de verdad existe es la <b>deriva</b> (<i>drift</i>).</p></div><div class="analogia"><b>Imagínalo así</b><p>Es como el plano de una casa. Si alguien tira un muro sin avisar al arquitecto, la casa ya no coincide con el plano, y la próxima reforma hecha sobre el plano puede volver a levantar el muro, o tirar otro que ahora sostiene el techo. El plano solo sirve si toda reforma pasa por él.</p></div><div class="prose"><p>La deriva aparece por cambios de urgencia, por clics en la consola «solo para probar», por otra herramienta que toca los mismos recursos o por el propio proveedor (una versión que se actualizó sola). OpenTofu la descubre al refrescar: cada proveedor lee el recurso real y lo compara con el estado. El plan la muestra en una sección aparte, <i>Objects have changed outside of OpenTofu</i>, antes de las acciones. Lo que propone depende del proveedor. Una máquina de la nube con otro tipo aparece como <code>has changed</code> y el plan la vuelve a su tipo en el lugar. El proveedor <code>local</code> es más drástico: compara el SHA-1 del contenido del archivo con el id del estado y, si no coinciden, da el recurso por borrado y lo crea de nuevo.</p><p>Frente a la deriva hay tres respuestas, y elegir es una decisión del equipo, no de la herramienta:</p><ol class="steps"><li><span><b>Deshacer lo manual</b>: <code>tofu apply</code>. Correcto si el cambio fue un error; peligroso si era un arreglo de urgencia que todavía hace falta.</span></li><li><span><b>Aceptarlo en el código</b>: cambiar el <code>.tf</code> para que diga 5, en un pull request que se revisa. Es la salida cuando el cambio manual estaba bien.</span></li><li><span><b>Anotarlo en el estado</b>: <code>tofu apply -refresh-only</code> actualiza el estado con lo que hay afuera, sin tocar nada. No acepta el cambio: si el código sigue diciendo 3, el próximo plan vuelve a proponer deshacerlo.</span></li></ol><p>Para no enterarse en el próximo despliegue, la deriva se busca sola. Con <code>-detailed-exitcode</code>, <code>tofu plan</code> sale con 0 si no hay cambios, 1 si hubo un error y 2 si hay diferencias; un trabajo programado del pipeline lo corre cada noche contra producción y abre un aviso cuando sale 2. Y la mejor prevención es quitar el permiso de cambiar a mano lo que administra el código.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Provoca la deriva y deja que el plan la descubra</h3></div><p>Vas a editar a mano el archivo que creó el simulador en la práctica anterior (la 1.4.0 aplicada), como hizo la guardia de las dos de la madrugada, y a mirar el plan, su código de salida y las respuestas posibles. Desde la carpeta <code>pedidos-devops</code>:</p><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>(Get-Content cap07_infraestructura_como_codigo/infra/dist/produccion/pedidos.env) -replace 'REPLICAS=3','REPLICAS=5' | Set-Content cap07_infraestructura_como_codigo/infra/dist/produccion/pedidos.env</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap07_infraestructura_como_codigo/simulador.mjs plan -detailed-exitcode</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>echo $LASTEXITCODE</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap07_infraestructura_como_codigo/simulador.mjs plan -refresh-only</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap07_infraestructura_como_codigo/simulador.mjs apply -auto-approve</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap07_infraestructura_como_codigo/simulador.mjs plan -detailed-exitcode</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>echo $LASTEXITCODE</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>sed -i.bak 's/REPLICAS=3/REPLICAS=5/' cap07_infraestructura_como_codigo/infra/dist/produccion/pedidos.env</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap07_infraestructura_como_codigo/simulador.mjs plan -detailed-exitcode</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>echo $?</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap07_infraestructura_como_codigo/simulador.mjs plan -refresh-only</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap07_infraestructura_como_codigo/simulador.mjs apply -auto-approve</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap07_infraestructura_como_codigo/simulador.mjs plan -detailed-exitcode</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>echo $?</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps"><li><span>En el primer plan, busca la sección de cambios hechos afuera y qué propone hacer con el archivo.</span></li><li><span>Anota los dos códigos de salida.</span></li><li><span>Lee qué dice el plan <code>-refresh-only</code> y por qué no propone ninguna acción.</span></li><li><span>Después del <code>apply</code>, abre el archivo otra vez.</span></li></ol><p><b>Qué observar:</b> el primer plan empieza con <code>Note: Objects have changed outside of OpenTofu</code> y <code># local_file.configuracion has been deleted</code>, aunque el archivo sigue ahí: el proveedor <code>local</code> da por borrado un archivo cuyo contenido ya no coincide. Después propone <code># local_file.configuracion will be created</code> con <code>REPLICAS=3</code> y <code>Plan: 1 to add, 0 to change, 0 to destroy.</code>, y el código de salida es 2. El plan <code>-refresh-only</code> muestra la misma nota y termina en <code>This is a refresh-only plan, so OpenTofu will not take any actions to undo these.</code>. El <code>apply</code> deshace el cambio manual (el archivo vuelve a <code>REPLICAS=3</code>) y el último plan sale con 0. Si la guardia tenía razón, la respuesta correcta habría sido aplicar con <code>-var replicas=5</code> y fijar ese valor en el código, en un pull request.</p></div><div class="lab" id="07-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Detecta la deriva: alguien cambió un recurso a mano y el plan lo descubre</h3></div><p class="hint">Haz uno o varios cambios a mano: edita el <code>.env</code>, cambia el tipo de la máquina en la consola, agrega una etiqueta o borra el bucket. Compara las tres columnas (código, estado y mundo real) y lee el plan. Después elige una respuesta: deshacer con <code>apply</code>, anotarlo con <code>apply -refresh-only</code> o cambiar el código, y mira qué propone el plan siguiente.</p><style>
+[id="07-lab-2"] .c7d-tres{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px;margin-top:10px}
+[id="07-lab-2"] .c7d-col{border:1.5px solid var(--line);border-radius:10px;background:var(--card);padding:8px 10px;min-width:0}
+[id="07-lab-2"] .c7d-col h4{margin:0 0 6px;font:700 .72rem var(--f-display);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+[id="07-lab-2"] .c7d-r{font:400 .74rem/1.45 var(--f-mono);border-bottom:1px solid var(--line);padding:4px 0;overflow-wrap:anywhere}
+[id="07-lab-2"] .c7d-r:last-child{border-bottom:0}
+[id="07-lab-2"] .c7d-r b{font-weight:700}
+[id="07-lab-2"] .c7d-dif{background:var(--warm-soft);color:var(--warm);border-radius:4px;padding:0 3px}
+[id="07-lab-2"] .c7d-falta{color:var(--warm);text-decoration:line-through}
+[id="07-lab-2"] .c7d-rot{font:700 .7rem var(--f-display);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);display:block;margin:12px 0 6px}
+[id="07-lab-2"] .c7d-plan{border:1.5px solid var(--line);border-radius:10px;background:var(--card);padding:8px 10px}
+[id="07-lab-2"] .c7d-l{font:400 .76rem/1.5 var(--f-mono);overflow-wrap:anywhere;padding:2px 0}
+[id="07-lab-2"] .c7d-l.nota{color:var(--accent);font-weight:700}
+[id="07-lab-2"] .c7d-l.mas{color:var(--good)}
+[id="07-lab-2"] .c7d-l.til{color:var(--accent)}
+[id="07-lab-2"] .c7d-l.menos{color:var(--warm)}
+[id="07-lab-2"] .c7d-l.gris{color:var(--muted)}
+[id="07-lab-2"] .readout.texto{display:block;line-height:1.55;font-family:var(--f-body)}
+</style>
+<p class="hint">Simulado: el archivo sigue las reglas del proveedor <code>local</code> (como la práctica) y la máquina y el bucket las de un proveedor de nube, sin nube de verdad.</p>
+<span class="c7d-rot" style="margin-top:4px">Cambios a mano (alguien, a las 2 de la madrugada)</span>
+<div class="btns" id="c7d-manos" role="group" aria-label="Cambios a mano">
+  <button type="button" data-m="env" aria-pressed="false">Editar el .env: REPLICAS=5</button>
+  <button type="button" data-m="tipo" aria-pressed="false">Consola: máquina a t3.large</button>
+  <button type="button" data-m="tag" aria-pressed="false">Consola: etiqueta dueno=diego</button>
+  <button type="button" data-m="bucket" aria-pressed="false">Consola: borrar el bucket</button>
+</div>
+<span class="c7d-rot">Qué hacer con la deriva</span>
+<div class="btns">
+  <button type="button" class="primary" id="c7d-apply">tofu apply (deshacer lo manual)</button>
+  <button type="button" id="c7d-refresh">tofu apply -refresh-only (anotarlo en el estado)</button>
+  <button type="button" id="c7d-codigo">Cambiar el código para aceptarlo</button>
+  <button type="button" id="c7d-reiniciar">Empezar de nuevo</button>
+</div>
+<div class="c7d-tres">
+  <div class="c7d-col"><h4>El código (.tf)</h4><div id="c7d-cfg"></div></div>
+  <div class="c7d-col"><h4>El estado</h4><div id="c7d-est"></div></div>
+  <div class="c7d-col"><h4>El mundo real</h4><div id="c7d-real"></div></div>
+</div>
+<span class="c7d-rot">tofu plan</span>
+<div class="c7d-plan" id="c7d-plan" aria-live="polite"></div>
+<div class="readout texto" id="c7d-out" aria-live="polite"></div></div></section>
+<section><h2>Otras herramientas: Pulumi, Ansible y CloudFormation</h2><div class="prose"><p>OpenTofu y Terraform no son las únicas formas de escribir infraestructura. Las demás se distinguen por el lenguaje en que se escriben y por cuánto abarcan.</p><ul><li><b>AWS CloudFormation</b> (2011) es el servicio de AWS para lo mismo: plantillas en YAML o JSON que crean <b>pilas</b> (<i>stacks</i>) de recursos. El estado lo guarda AWS, así que no hay archivo que cuidar, y la <b>detección de deriva</b> (<i>drift detection</i>) viene incluida; a cambio, solo sirve para AWS. El <b>AWS CDK</b> (<i>Cloud Development Kit</i>) genera esas plantillas desde TypeScript, Python u otros lenguajes. En Azure, el equivalente es <b>Bicep</b>, que compila a plantillas de Azure Resource Manager; en Google Cloud, <b>Infrastructure Manager</b> ejecuta configuraciones de Terraform.</li><li><b>Pulumi</b> (2018) es declarativo como OpenTofu, pero se escribe en un lenguaje de programación (TypeScript, Python, Go, C#, Java): un bucle de verdad, funciones y pruebas unitarias en lugar de HCL. También guarda estado y muestra una vista previa antes de aplicar (<code>pulumi preview</code> y <code>pulumi up</code>). Atrae a equipos de desarrollo; el riesgo es que la infraestructura se vuelva tan ingeniosa como el peor código de la casa.</li><li><b>Ansible</b> (2012) es otra familia: <b>gestión de la configuración</b> (<i>configuration management</i>). No crea la máquina, sino que entra a máquinas que ya existen (por SSH, sin agente instalado) y deja instalado y configurado lo que dice su receta, el <i>playbook</i>, escrito en YAML. Sus módulos son idempotentes. Chef, Puppet y Salt son de la misma familia. En un telco, Ansible configura routers y conmutadores, como cuenta <a href="https://aaramirez.github.io/telco/30-automatizacion-de-red.html" target="_blank" rel="noopener">«Cómo funciona un telco»</a>. Con contenedores e infraestructura inmutable, se usa menos para los servidores de una aplicación y más para lo que no se puede reemplazar.</li><li><b>Crossplane</b> lleva la idea al clúster: los recursos de la nube se declaran como objetos de Kubernetes y su controlador los reconcilia todo el tiempo, como hace con los pods.</li></ul><p>Una combinación frecuente es OpenTofu o Terraform para la red, el clúster y la base de datos; manifiestos de Kubernetes con GitOps para las aplicaciones (<a href="06-entrega-continua.html">capítulo 6</a>); y Ansible para lo que queda fuera de los dos.</p></div><div class="ml"><b>En la práctica</b><p>Los equipos que adoptan infraestructura como código suelen descubrir que la parte difícil no es escribir el primer <code>main.tf</code>, sino lo que ya existía. Un servidor creado a mano se puede <b>importar</b> (<code>import</code>, un bloque del lenguaje desde Terraform 1.5 y en OpenTofu) para que el estado lo adopte sin recrearlo, y el plan muestra en qué difiere del código hasta que coinciden. El orden habitual es empezar por lo nuevo, importar lo crítico de a poco, quitar los permisos de la consola para lo que ya es código y poner el plan en cada pull request. Herramientas como Checkov, Trivy o tflint revisan los <code>.tf</code> en el pipeline (un bucket público, un puerto abierto a todo Internet) antes de que el plan llegue a producción, igual que el <a href="03-integracion-continua.html">capítulo 3</a> revisa el código del servicio.</p></div></section>
+<section><h2>Lo que te llevas</h2><div class="prose"><p><b>Infraestructura inmutable, versionada y revisada como el código.</b> Un servidor mascota se cura a mano y nadie sabe rearmarlo; el ganado sale de una receta, y si falla se reemplaza. La receta es declarativa: describe el estado deseado y la herramienta calcula los pasos, de modo que aplicarla dos veces no cambia nada. OpenTofu y Terraform comparten lenguaje y formato: proveedores que hablan con cada API, recursos con su dirección y un estado que une el código con el mundo real; los separan la licencia (BSL para Terraform desde agosto de 2023, MPL para OpenTofu) y quién gobierna el proyecto. <code>plan</code> muestra la diferencia antes de hacerla, con <code>+</code>, <code>~</code>, <code>-</code> y <code>-/+</code>, y <code>apply</code> la ejecuta; las líneas de reemplazo y destrucción se leen dos veces. Los módulos repiten una receta en varios ambientes. El estado vive en un backend remoto, cifrado y bloqueado mientras alguien escribe. Y la deriva que deja un cambio a mano se descubre con un plan periódico y se resuelve deshaciendo, aceptando en el código o anotando en el estado, a conciencia. El capítulo siguiente pone esta receta a trabajar donde vive casi toda la infraestructura de hoy: la nube.</p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>¿Qué hace idempotente a una herramienta declarativa?</summary><p>Compara el estado deseado con el que hay y hace solo la diferencia. Si ya coinciden, no hace nada, así que aplicar dos veces da lo mismo que aplicar una.</p></details><details><summary>¿Para qué sirve el estado de OpenTofu?</summary><p>Para saber qué recursos reales son suyos y con qué id. Sin él no podría decidir si debe crear un recurso o si ya existe.</p></details><details><summary>En el plan de la 1.5.0, ¿por qué el archivo se reemplaza y el despliegue cambia en el lugar?</summary><p>Porque el proveedor <code>local</code> no sabe editar un archivo: un cambio de contenido fuerza el reemplazo (<code>-/+</code>). En <code>terraform_data</code>, un cambio de <code>input</code> se aplica en el lugar (<code>~</code>) y el id se conserva.</p></details><details><summary>¿Por qué cambiar <code>length</code> de <code>random_pet</code> también reemplaza el archivo?</summary><p>Porque el contenido del archivo usa el nombre que genera <code>random_pet</code>. Al reemplazarlo, el nombre nuevo no se sabe hasta aplicar, y el contenido del archivo cambia.</p></details><details><summary>¿Qué problema resuelve el bloqueo del estado?</summary><p>Que dos personas o procesos apliquen a la vez y uno escriba su estado encima del otro. El segundo recibe un error y espera a que el primero termine.</p></details><details><summary>Alguien subió las réplicas a 5 a mano y el cambio era correcto. ¿Basta con <code>tofu apply -refresh-only</code>?</summary><p>No. Eso solo anota el 5 en el estado; si el código sigue diciendo 3, el próximo plan vuelve a proponer bajarlo. Hay que cambiar el código, con un pull request.</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>¿Qué es el archivo <code>.terraform.lock.hcl</code> y por qué guarda varios hashes por proveedor?<small>Pista: busca «dependency lock file h1 zh hashes».</small></li><li>¿Cómo se mueve un recurso a otra dirección sin destruirlo, por ejemplo al pasarlo a un módulo?<small>Pista: busca «moved block» en la documentación de OpenTofu.</small></li><li>¿Qué son los <i>workspaces</i> de OpenTofu y por qué muchos equipos prefieren una carpeta por ambiente?<small>Pista: busca «workspaces vs directories terraform».</small></li><li>¿Cómo hace una escritura condicional de S3 para que solo un cliente cree el archivo de bloqueo?<small>Pista: busca «S3 conditional writes If-None-Match».</small></li><li>¿Qué es OpenBao y por qué apareció en 2023, igual que OpenTofu?<small>Pista: busca «OpenBao Vault fork Linux Foundation».</small></li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="https://opentofu.org/docs/cli/commands/plan/" target="_blank" rel="noopener">Documentación de OpenTofu: tofu plan <small>los modos de plan (normal, destroy y refresh-only) y sus opciones, en inglés</small></a><a class="vid" href="https://opentofu.org/docs/language/state/locking/" target="_blank" rel="noopener">State locking <small>cómo y cuándo OpenTofu bloquea el estado y qué hace <code>force-unlock</code>, en inglés</small></a><a class="vid" href="https://opentofu.org/docs/language/state/encryption/" target="_blank" rel="noopener">State and plan encryption <small>el cifrado del estado que agregó OpenTofu 1.7, en inglés</small></a><a class="vid" href="https://developer.hashicorp.com/terraform/tutorials/state/resource-drift" target="_blank" rel="noopener">Manage resource drift <small>el tutorial de HashiCorp para descubrir y corregir la deriva, en inglés</small></a><a class="vid" href="https://www.hashicorp.com/en/blog/hashicorp-adopts-business-source-license" target="_blank" rel="noopener">HashiCorp adopts the Business Source License <small>el anuncio del 10 de agosto de 2023, en inglés</small></a><a class="vid" href="https://cloudscaling.com/blog/cloud-computing/the-history-of-pets-vs-cattle/" target="_blank" rel="noopener">The History of Pets vs Cattle <small>Randy Bias cuenta de dónde salió la comparación, en inglés</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function(){
+  const raiz=document.querySelector('[id="07-lab-1"]');
+  if(!raiz) return;
+  const $=s=>raiz.querySelector(s);
+  // Generador con semilla (el mismo de plan.mjs) y las listas de random_pet.
+  function gen(seed){ let s=seed>>>0; return ()=>((s=(Math.imul(s,1664525)+1013904223)>>>0)/4294967296); }
+  const ADJ=["brave","calm","eager","fancy","gentle","happy","jolly","kind","lively","noble","proper","quick","sunny","valid","witty","mighty"];
+  const NOM=["bison","cobra","condor","coyote","heron","jaguar","lemur","llama","marmot","ocelot","otter","puma","quokka","tapir","toucan","mole"];
+  const ADV=["deeply","fairly","freely","gladly","neatly","openly","truly","wildly"];
+  let azar=gen(1042), nId=0;
+  function mascota(len){ const p=[]; for(let i=0;i<len;i++){ const l=i===len-1?NOM:i===len-2?ADJ:ADV; p.push(l[Math.floor(azar()*l.length)]); } return p.join('-'); }
+  const hex=n=>{let s='';for(let i=0;i<n;i++) s+=Math.floor(azar()*16).toString(16);return s;};
+  const D='(known after apply)';
+  let cfg, estado;
+  function cfgInicial(){ return {ver:'1.4.0',rep:3,amb:'produccion',len:2,desp:true}; }
+  function contenido(c,pet){ return pet===D?D:'VERSION='+c.ver+'\\nPUERTO=8000\\nREPLICAS='+c.rep+'\\nARTEFACTOS=pedidos-artefactos-'+pet+'\\n'; }
+  function estado14(){
+    const c=cfgInicial();
+    return { 'random_pet.sufijo':{length:2,id:'proper-quokka'},
+      'local_file.configuracion':{filename:'./dist/produccion/pedidos.env',content:contenido(c,'proper-quokka'),id:'a3f9'+'…'},
+      'terraform_data.despliegue':{input:{replicas:3,servicio:'pedidos',version:'1.4.0'},triggers_replace:['produccion'],id:'d1cf…'} };
+  }
+  // Las reglas de cada tipo, como en plan.mjs
+  function planear(){
+    const cambios=[]; const pl={};
+    // random_pet
+    const rp=estado['random_pet.sufijo'];
+    if(!rp){ pl.pet=D; cambios.push({dir:'random_pet.sufijo',acc:'crear',det:['+ length = '+cfg.len,'+ id = '+D]}); }
+    else if(rp.length!==cfg.len){ pl.pet=D; cambios.push({dir:'random_pet.sufijo',acc:'reemplazar',det:['~ length = '+rp.length+' -> '+cfg.len+' # forces replacement','~ id = "'+rp.id+'" -> '+D]}); }
+    else pl.pet=rp.id;
+    // local_file
+    const fn='./dist/'+cfg.amb+'/pedidos.env', ct=contenido(cfg,pl.pet), lf=estado['local_file.configuracion'];
+    if(!lf) cambios.push({dir:'local_file.configuracion',acc:'crear',det:['+ filename = "'+fn+'"','+ content = '+(ct===D?D:'"'+ct+'"')]});
+    else {
+      const d=[];
+      if(lf.filename!==fn) d.push('~ filename = "'+lf.filename+'" -> "'+fn+'" # forces replacement');
+      if(lf.content!==ct) d.push('~ content: '+difCont(lf.content,ct)+' # forces replacement');
+      if(d.length) cambios.push({dir:'local_file.configuracion',acc:'reemplazar',det:d});
+    }
+    // terraform_data
+    const td=estado['terraform_data.despliegue'];
+    if(cfg.desp){
+      const inp={replicas:cfg.rep,servicio:'pedidos',version:cfg.ver};
+      if(!td) cambios.push({dir:'terraform_data.despliegue',acc:'crear',det:['+ input = '+obj(inp),'+ triggers_replace = ["'+cfg.amb+'"]']});
+      else if(td.triggers_replace[0]!==cfg.amb) cambios.push({dir:'terraform_data.despliegue',acc:'reemplazar',det:['~ triggers_replace = ["'+td.triggers_replace[0]+'"] -> ["'+cfg.amb+'"] # forces replacement'].concat(obj(td.input)!==obj(inp)?['~ input = '+obj(td.input)+' -> '+obj(inp)]:[])});
+      else if(obj(td.input)!==obj(inp)) cambios.push({dir:'terraform_data.despliegue',acc:'actualizar',det:['~ input = '+obj(td.input)+' -> '+obj(inp),'~ output = … -> '+D]});
+    } else if(td) cambios.push({dir:'terraform_data.despliegue',acc:'destruir',det:['# (because terraform_data.despliegue is not in configuration)']});
+    cambios.sort((a,b)=>a.dir.localeCompare(b.dir));
+    const n={a:0,c:0,d:0}; cambios.forEach(x=>{ if(x.acc==='crear')n.a++; if(x.acc==='actualizar')n.c++; if(x.acc==='destruir')n.d++; if(x.acc==='reemplazar'){n.a++;n.d++;} });
+    return {cambios,n,fn,pet:pl.pet};
+  }
+  function obj(o){ return '{ '+Object.keys(o).sort().map(k=>k+' = '+(typeof o[k]==='string'?'"'+o[k]+'"':o[k])).join(', ')+' }'; }
+  function difCont(a,b){
+    if(b===D) return 'usa el nombre de random_pet, que '+D;
+    const la=a.split('\\n'), lb=b.split('\\n'); const out=[];
+    lb.forEach((l,i)=>{ if(la[i]!==l && l) out.push('- '+la[i]+' + '+l); });
+    return out.join(' · ');
+  }
+  const SIM={crear:'+',actualizar:'~',destruir:'-',reemplazar:'-/+'};
+  const ENC={crear:'will be created',actualizar:'will be updated in-place',destruir:'will be destroyed',reemplazar:'must be replaced'};
+  function pintar(){
+    $('#c7p-o-ver').textContent=cfg.ver; $('#c7p-o-rep').textContent=cfg.rep; $('#c7p-o-amb').textContent=cfg.amb; $('#c7p-o-len').textContent=cfg.len;
+    const ini=cfgInicial(), m=(v,k)=>v!==ini[k]?'<b>'+v+'</b>':v;
+    let c='<span class="c"># variables: ambiente = "'+m(cfg.amb,'amb')+'", version_servicio = "'+m(cfg.ver,'ver')+'", replicas = '+m(cfg.rep,'rep')+'</span>\n\n';
+    c+='resource "random_pet" "sufijo" {\n  length = '+m(cfg.len,'len')+'\n}\n\n';
+    c+='resource "local_file" "configuracion" {\n  filename = "${path.module}/dist/${var.ambiente}/pedidos.env"\n  content  = "VERSION=${var.version_servicio}\\nPUERTO=8000\\nREPLICAS=${var.replicas}\\nARTEFACTOS=pedidos-artefactos-${random_pet.sufijo.id}\\n"\n}\n';
+    if(cfg.desp) c+='\nresource "terraform_data" "despliegue" {\n  input = { servicio = "pedidos", version = var.version_servicio, replicas = var.replicas }\n  triggers_replace = [var.ambiente]\n}\n';
+    else c+='\n<b><span class="c"># (el bloque terraform_data.despliegue se borró del código)</span></b>\n';
+    $('#c7p-cod').innerHTML=c;
+    const p=planear();
+    let h='';
+    if(!p.cambios.length) h='<div class="c7p-res"><span class="c7p-sim nada">=</span><span>No changes. Your infrastructure matches the configuration.</span></div>';
+    p.cambios.forEach(x=>{ h+='<div class="c7p-res"><span class="c7p-sim '+x.acc+'">'+SIM[x.acc]+'</span><span><code># '+x.dir+' '+ENC[x.acc]+'</code>'+x.det.map(d=>'<span class="c7p-det">'+esc(d)+'</span>').join('')+'</span></div>'; });
+    $('#c7p-plan').innerHTML=h;
+    $('#c7p-resumen').textContent=p.cambios.length?'Plan: '+p.n.a+' to add, '+p.n.c+' to change, '+p.n.d+' to destroy.':'';
+    const e=Object.entries(estado);
+    $('#c7p-estado').innerHTML=e.length?e.map(([k,v])=>esc(k)+': '+esc(k.startsWith('random')?'id = "'+v.id+'"':k.startsWith('local')?'filename = "'+v.filename+'"':'input = '+obj(v.input))).join('<br>'):'(vacío: OpenTofu no administra nada todavía)';
+    explicar(p);
+  }
+  function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;'); }
+  function explicar(p,extra){
+    let t=extra||'';
+    if(!p.cambios.length) t+='El código, el estado y lo real coinciden: <b>apply</b> no haría nada. Eso es la idempotencia: aplicar dos veces lo mismo no cambia nada.';
+    else {
+      const a=p.cambios.map(x=>x.acc);
+      const partes=[];
+      if(a.includes('reemplazar')) partes.push('<span class="warn">algo se <b>destruye y se crea de nuevo</b> (-/+): un atributo que el proveedor no sabe cambiar en el lugar, como el contenido o el nombre de un archivo, o el nombre de random_pet, que además arrastra al archivo que lo usa</span>');
+      if(a.includes('actualizar')) partes.push('el despliegue <b>cambia en el lugar</b> (~): su id sigue igual');
+      if(a.includes('crear')) partes.push('hay recursos <b>nuevos</b> (+)');
+      if(a.includes('destruir')) partes.push('<span class="warn">un recurso que salió del código <b>se destruye</b> (-)</span>');
+      t+='En este plan '+partes.join('; ')+'. Lee siempre las líneas -/+ y - antes de aplicar: en la nube, «reemplazar» una base de datos es perder sus datos.';
+    }
+    $('#c7p-out').innerHTML=t;
+  }
+  function aplicar(){
+    const p=planear();
+    if(!p.cambios.length){ explicar(p,'<b>Apply complete! Resources: 0 added, 0 changed, 0 destroyed.</b> '); return; }
+    const pet=p.pet===D?mascota(cfg.len):p.pet;
+    estado['random_pet.sufijo']={length:cfg.len,id:pet};
+    estado['local_file.configuracion']={filename:p.fn,content:contenido(cfg,pet),id:hex(4)+'…'};
+    if(cfg.desp){ const td=estado['terraform_data.despliegue']; const nuevo=!td||td.triggers_replace[0]!==cfg.amb; estado['terraform_data.despliegue']={input:{replicas:cfg.rep,servicio:'pedidos',version:cfg.ver},triggers_replace:[cfg.amb],id:nuevo?hex(4)+'…':td.id}; }
+    else delete estado['terraform_data.despliegue'];
+    pintar();
+    explicar(planear(),'<b>Apply complete! Resources: '+p.n.a+' added, '+p.n.c+' changed, '+p.n.d+' destroyed.</b> El estado ya refleja el código'+(p.pet===D?' (random_pet eligió «'+pet+'»)':'')+'. ');
+  }
+  function leer(){
+    cfg.ver=$('#c7p-ver').value; cfg.rep=Number($('#c7p-rep').value); cfg.amb=$('#c7p-amb').value; cfg.len=Number($('#c7p-len').value); cfg.desp=$('#c7p-desp').checked;
+    pintar();
+  }
+  function ponerControles(){ $('#c7p-ver').value=cfg.ver; $('#c7p-rep').value=cfg.rep; $('#c7p-amb').value=cfg.amb; $('#c7p-len').value=cfg.len; $('#c7p-desp').checked=cfg.desp; }
+  function reiniciar(vacio){ azar=gen(1042); cfg=cfgInicial(); estado=vacio?{}:estado14(); if(!vacio){ mascota(2); } ponerControles(); pintar(); }
+  raiz.addEventListener('input',e=>{ if(e.target.closest('input,select')) leer(); });
+  raiz.addEventListener('change',e=>{ if(e.target.closest('input[type=checkbox],select')) leer(); });
+  $('#c7p-aplicar').addEventListener('click',aplicar);
+  $('#c7p-vacio').addEventListener('click',()=>reiniciar(true));
+  $('#c7p-reiniciar').addEventListener('click',()=>reiniciar(false));
+  reiniciar(false);
+})();
+</script>
+<script>
+(function(){
+  const raiz=document.querySelector('[id="07-lab-2"]');
+  if(!raiz) return;
+  const $=s=>raiz.querySelector(s);
+  const ENV=(r)=>'VERSION=1.4.0 · PUERTO=8000 · REPLICAS='+r;
+  // Cada recurso: lo que dice el código, lo que guarda el estado y lo que hay de verdad.
+  function inicial(){
+    const base={
+      'local_file.configuracion':{contenido:ENV(3)},
+      'aws_instance.pedidos':{instance_type:'t3.small',tags:{Name:'pedidos',ambiente:'produccion'}},
+      'aws_s3_bucket.artefactos':{bucket:'pedidos-artefactos-proper-quokka'}
+    };
+    return {cfg:clon(base),est:clon(base),real:clon(base),manos:new Set(),cfgRep:3};
+  }
+  const clon=o=>JSON.parse(JSON.stringify(o));
+  const igual=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+  let s=inicial(), mensaje='';
+  const tags=t=>'{ '+Object.keys(t).sort().map(k=>k+' = "'+t[k]+'"').join(', ')+' }';
+  // Refrescar: lo que el proveedor lee del mundo real.
+  function refrescar(){
+    const r={}, deriva=[];
+    for(const [dir,e] of Object.entries(s.est)){
+      const real=s.real[dir];
+      if(dir.startsWith('local_file')){
+        if(!real||real.contenido!==e.contenido){ deriva.push({dir,tipo:'borrado',lineas:['- content = "'+e.contenido+'" -> null']}); continue; }
+        r[dir]=e; continue;
+      }
+      if(!real){ deriva.push({dir,tipo:'borrado',lineas:dir.includes('bucket')?['- bucket = "'+e.bucket+'" -> null']:['- instance_type = "'+e.instance_type+'" -> null']}); continue; }
+      if(!igual(real,e)){
+        const l=[];
+        if(real.instance_type!==e.instance_type) l.push('~ instance_type = "'+e.instance_type+'" -> "'+real.instance_type+'"');
+        if(real.tags&&!igual(real.tags,e.tags)) l.push('~ tags = '+tags(e.tags)+' -> '+tags(real.tags));
+        deriva.push({dir,tipo:'cambio',lineas:l});
+      }
+      r[dir]=clon(real);
+    }
+    return {refrescado:r,deriva};
+  }
+  function planear(){
+    const {refrescado,deriva}=refrescar();
+    const cambios=[];
+    for(const [dir,c] of Object.entries(s.cfg)){
+      const e=refrescado[dir];
+      if(!e){ cambios.push({dir,acc:'crear',lineas:dir.startsWith('local')?['+ content = "'+c.contenido+'"']:dir.includes('bucket')?['+ bucket = "'+c.bucket+'"']:['+ instance_type = "'+c.instance_type+'"']}); continue; }
+      if(dir.startsWith('local')){ if(e.contenido!==c.contenido) cambios.push({dir,acc:'reemplazar',lineas:['~ content = "'+e.contenido+'" -> "'+c.contenido+'" # forces replacement']}); continue; }
+      const l=[];
+      if(c.instance_type&&e.instance_type!==c.instance_type) l.push('~ instance_type = "'+e.instance_type+'" -> "'+c.instance_type+'"');
+      if(c.tags&&!igual(e.tags,c.tags)) l.push('~ tags = '+tags(e.tags)+' -> '+tags(c.tags));
+      if(l.length) cambios.push({dir,acc:'actualizar',lineas:l});
+    }
+    for(const dir of Object.keys(refrescado)) if(!s.cfg[dir]) cambios.push({dir,acc:'destruir',lineas:['# (because '+dir+' is not in configuration)']});
+    cambios.sort((a,b)=>a.dir.localeCompare(b.dir));
+    return {refrescado,deriva,cambios};
+  }
+  function fila(dir,obj,comparar){
+    if(!obj) return '<div class="c7d-r"><b>'+dir+'</b><br><span class="c7d-falta">no existe</span></div>';
+    let v=dir.startsWith('local')?obj.contenido:dir.includes('bucket')?obj.bucket:obj.instance_type+'<br>'+tags(obj.tags);
+    const dif=comparar&&!igual(obj,comparar);
+    return '<div class="c7d-r"><b>'+dir+'</b><br>'+(dif?'<span class="c7d-dif">'+v+'</span>':v)+'</div>';
+  }
+  const ENC={crear:'will be created',actualizar:'will be updated in-place',destruir:'will be destroyed',reemplazar:'must be replaced'};
+  const CLS={crear:'mas',actualizar:'til',destruir:'menos',reemplazar:'menos'};
+  function pintar(){
+    const dirs=['local_file.configuracion','aws_instance.pedidos','aws_s3_bucket.artefactos'];
+    $('#c7d-cfg').innerHTML=dirs.map(d=>fila(d,s.cfg[d])).join('');
+    $('#c7d-est').innerHTML=dirs.map(d=>fila(d,s.est[d],s.cfg[d])).join('');
+    $('#c7d-real').innerHTML=dirs.map(d=>fila(d,s.real[d],s.est[d])).join('');
+    raiz.querySelectorAll('#c7d-manos button').forEach(b=>b.setAttribute('aria-pressed',String(s.manos.has(b.dataset.m))));
+    const p=planear();
+    let h='';
+    if(p.deriva.length&&p.cambios.length){
+      h+='<div class="c7d-l nota">Note: Objects have changed outside of OpenTofu</div>';
+      p.deriva.forEach(d=>{ h+='<div class="c7d-l gris">  # '+d.dir+(d.tipo==='borrado'?' has been deleted':' has changed')+'</div>'; d.lineas.forEach(l=>h+='<div class="c7d-l gris">      '+l+'</div>'); });
+      h+='<div class="c7d-l gris">──────────</div>';
+    }
+    if(!p.cambios.length){
+      h+='<div class="c7d-l">No changes. Your infrastructure matches the configuration.</div>';
+      if(p.deriva.length) h+='<div class="c7d-l gris">(Hay cambios afuera que el código ya acepta: un apply -refresh-only los anotaría en el estado.)</div>';
+    } else {
+      const n={a:0,c:0,d:0};
+      p.cambios.forEach(c=>{ h+='<div class="c7d-l '+CLS[c.acc]+'">  # '+c.dir+' '+ENC[c.acc]+'</div>'; c.lineas.forEach(l=>h+='<div class="c7d-l '+CLS[c.acc]+'">      '+l+'</div>');
+        if(c.acc==='crear')n.a++; if(c.acc==='actualizar')n.c++; if(c.acc==='destruir')n.d++; if(c.acc==='reemplazar'){n.a++;n.d++;} });
+      h+='<div class="c7d-l"><b>Plan: '+n.a+' to add, '+n.c+' to change, '+n.d+' to destroy.</b></div>';
+    }
+    $('#c7d-plan').innerHTML=h;
+    let t=mensaje;
+    if(!t){
+      if(!s.manos.size) t='Código, estado y mundo real coinciden. Haz un cambio a mano y mira el plan.';
+      else t='El plan descubrió '+p.deriva.length+' cambio'+(p.deriva.length===1?'':'s')+' hecho'+(p.deriva.length===1?'':'s')+' a mano. Fíjate en la diferencia entre el archivo, que el proveedor local da por <b>borrado</b> cuando su contenido cambia (y lo vuelve a crear), y la máquina, que el proveedor de nube ve <b>cambiada</b> y propone arreglar en el lugar. Con <code>-detailed-exitcode</code>, este plan saldría con código 2: así lo detecta un trabajo programado en el pipeline.';
+    }
+    $('#c7d-out').innerHTML=t;
+  }
+  function mano(m){
+    if(s.manos.has(m)) return;
+    s.manos.add(m);
+    if(m==='env') s.real['local_file.configuracion']={contenido:ENV(5)};
+    if(m==='tipo'&&s.real['aws_instance.pedidos']) s.real['aws_instance.pedidos'].instance_type='t3.large';
+    if(m==='tag'&&s.real['aws_instance.pedidos']) s.real['aws_instance.pedidos'].tags.dueno='diego';
+    if(m==='bucket') delete s.real['aws_s3_bucket.artefactos'];
+    mensaje=''; pintar();
+  }
+  function apply(){
+    const p=planear();
+    if(!p.cambios.length){ s.est=clon(p.refrescado); mensaje='Nada que deshacer.'; pintar(); return; }
+    s.real=clon(s.cfg); s.est=clon(s.cfg); s.manos.clear();
+    mensaje='<b>Apply complete!</b> Lo hecho a mano se deshizo: el archivo volvió a REPLICAS='+s.cfgRep+', la máquina al tipo del código, la etiqueta extra se quitó y el bucket se creó de nuevo (vacío: <span class="warn">lo que tenía adentro no vuelve</span>). Es lo correcto si el cambio manual fue un error; si fue un arreglo de emergencia, acabas de deshacerlo.';
+    pintar();
+  }
+  function refresh(){
+    const p=planear();
+    s.est=clon(p.refrescado);
+    mensaje='<b>apply -refresh-only:</b> el estado ahora dice lo que hay de verdad, sin tocar nada afuera. Pero el código sigue igual: el próximo plan '+(planear().cambios.length?'<span class="warn">vuelve a proponer deshacer los cambios</span>. Para aceptarlos de verdad, falta cambiar el código.':'no propone nada, porque el código ya coincidía.');
+    pintar();
+  }
+  function codigo(){
+    const r=s.real;
+    if(r['local_file.configuracion']&&r['local_file.configuracion'].contenido!==s.cfg['local_file.configuracion'].contenido){ s.cfgRep=5; s.cfg['local_file.configuracion']={contenido:ENV(5)}; }
+    if(r['aws_instance.pedidos']) s.cfg['aws_instance.pedidos']=clon(r['aws_instance.pedidos']);
+    if(!r['aws_s3_bucket.artefactos']) delete s.cfg['aws_s3_bucket.artefactos'];
+    mensaje='<b>El código ahora acepta lo que hay afuera</b> (replicas = 5, instance_type = "t3.large", la etiqueta, y el bloque del bucket borrado). Este cambio va en un pull request, se revisa y queda en la historia de Git. El plan que ves lo confirma'+(planear().cambios.length?', aunque el archivo todavía se reescribe: el proveedor local lo dio por borrado y lo crea de nuevo con el contenido nuevo, que es igual al que pusieron a mano.':': no queda nada que cambiar.');
+    pintar();
+  }
+  raiz.addEventListener('click',e=>{
+    const b=e.target.closest('button'); if(!b) return;
+    if(b.dataset.m){ mano(b.dataset.m); return; }
+    if(b.id==='c7d-apply') apply();
+    if(b.id==='c7d-refresh') refresh();
+    if(b.id==='c7d-codigo') codigo();
+    if(b.id==='c7d-reiniciar'){ s=inicial(); mensaje=''; pintar(); }
+  });
+  pintar();
+})();
+</script>
+</body>
+</html>

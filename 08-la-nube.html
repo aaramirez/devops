@@ -1,0 +1,650 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>La nube · DevOps · DevOps</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="El camino de un cambio desde el commit hasta producción: Git, integración continua, contenedores, Kubernetes, despliegue continuo, infraestructura como código, nube, observabilidad y SRE, con artefactos firmados y verificados en el pipeline.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="la-nube">
+<header class="topbar"><a class="brand" href="index.html">Dev<b>Ops</b></a><span class="eyebrow">Curso visual e interactivo · Desarrollo de software</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 08 DE 12</span><h1>La nube: cómputo, almacenamiento, redes y costos</h1><p class="lede">Gonzalo Zambrano tiene la infraestructura de la API de pedidos escrita como código; falta decidir dónde corre y cuánto cuesta. Tres máquinas virtuales, un balanceador, una base PostgreSQL con réplica en otra zona y un bucket para los artefactos suman unos 125 dólares al mes con los precios públicos de AWS de diciembre de 2026, y cada decisión mueve esa cifra. Este capítulo recorre qué es la nube y qué le toca a cada parte, los modelos de servicio desde la máquina virtual hasta la función, el cómputo, el almacenamiento y la red virtual, los permisos con el mínimo privilegio, las regiones y zonas que permiten sobrevivir a la caída de un centro de datos, y los costos con la práctica que los vigila: FinOps.</p></header>
+<section><h2>Qué es la nube: el modelo de responsabilidad compartida</h2><div class="prose"><p>Al terminar el <a href="07-infraestructura-como-codigo.html">capítulo 7</a>, Gonzalo Zambrano tiene una receta en archivos <code>.tf</code> que sabe crear la infraestructura de la API de pedidos. En la práctica la receta usó archivos locales; en producción, sus recursos serán máquinas, redes y bases de datos de un proveedor de nube. Antes de cambiar <code>local_file</code> por <code>aws_instance</code>, conviene entender qué se está alquilando y qué sigue siendo trabajo del equipo.</p></div><div class="analogia"><b>Imagínalo así</b><p>Vivir en una casa propia es ocuparte de todo: el techo, las tuberías, la luz y la cerradura. En un departamento alquilado, el edificio y sus instalaciones son del dueño, pero la llave, los muebles y lo que guardas son tuyos. En un hotel, hasta la cama la hacen otros; tú solo traes la maleta, y si la dejas abierta en el lobby, el hotel no responde por ella. La nube ofrece las tres formas, y en ninguna el proveedor cuida tu maleta.</p></div><div class="prose"><p>La definición que más se cita es la del <b>NIST</b> (<i>National Institute of Standards and Technology</i>, el instituto de normas de Estados Unidos), en su publicación SP 800-145 de 2011. Llama <b>computación en la nube</b> (<i>cloud computing</i>) a un modelo que da acceso por red, cuando se pide, a un conjunto compartido de recursos configurables (redes, servidores, almacenamiento, aplicaciones) que se entregan y se liberan rápido, con poco trabajo de gestión. Le pone cinco características: <b>autoservicio bajo demanda</b> (se pide sin hablar con nadie), <b>acceso amplio por la red</b>, <b>recursos compartidos</b> entre muchos clientes, <b>elasticidad rápida</b> (crece y se achica) y <b>servicio medido</b> (se paga por lo que se usa).</p><p>La pregunta práctica es quién se ocupa de qué. AWS la responde con su <b>modelo de responsabilidad compartida</b> (<i>shared responsibility model</i>): el proveedor responde por la seguridad <b>de</b> la nube (los edificios, el hardware, la red física, la virtualización) y el cliente por la seguridad <b>en</b> la nube (lo que instala, cómo configura sus reglas de red, quién tiene permisos y qué hace con sus datos). La frontera se mueve según el servicio: con una máquina virtual de EC2, el sistema operativo y sus parches son del cliente; con S3, el proveedor opera el sistema operativo y el cliente solo ve una API. Google Cloud y Azure publican modelos equivalentes.</p></div><figure class="fig fig-comparacion" id="08-diagrama-1"><div class="lienzo"><svg viewBox="0 0 900 470" style="min-width:760px" role="img" aria-label="El modelo de responsabilidad compartida según cómo se use la nube. Ocho capas de abajo hacia arriba: el edificio y la energía, el hardware, la virtualización, la red física, el sistema operativo, el entorno de ejecución, la aplicación y, arriba, los datos, las identidades y los permisos. Cinco columnas: en tu propio centro de datos todo es tuyo; con máquinas virtuales (IaaS) el proveedor se ocupa hasta la virtualización y tú desde el sistema operativo; con contenedores administrados y PaaS el proveedor se ocupa también del sistema operativo y del entorno; con funciones (serverless) solo te quedan el código, los datos y los permisos. En todas las columnas, los datos, quién entra y con qué permisos son siempre del cliente.">
+<defs><marker id="f08d1-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f08d1-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f08d1-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f08d1-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f08d1-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<text x="20" y="30" class="t t-xs t-m">quién se ocupa de cada capa</text>
+<text x="276.0" y="30" class="t t-s t-b" text-anchor="middle">tu centro de datos</text>
+<text x="412.0" y="30" class="t t-s t-b" text-anchor="middle">máquinas virtuales</text>
+<text x="548.0" y="30" class="t t-s t-b" text-anchor="middle">contenedores</text>
+<text x="684.0" y="30" class="t t-s t-b" text-anchor="middle">PaaS</text>
+<text x="820.0" y="30" class="t t-s t-b" text-anchor="middle">funciones</text>
+<text x="20" y="70" class="t t-s">datos, identidades y permisos</text>
+<rect x="210" y="44" width="132" height="42" rx="4" class="c-apl"/>
+<text x="276.0" y="70" class="t t-xs k-apl" text-anchor="middle">tú</text>
+<rect x="346" y="44" width="132" height="42" rx="4" class="c-apl"/>
+<text x="412.0" y="70" class="t t-xs k-apl" text-anchor="middle">tú</text>
+<rect x="482" y="44" width="132" height="42" rx="4" class="c-apl"/>
+<text x="548.0" y="70" class="t t-xs k-apl" text-anchor="middle">tú</text>
+<rect x="618" y="44" width="132" height="42" rx="4" class="c-apl"/>
+<text x="684.0" y="70" class="t t-xs k-apl" text-anchor="middle">tú</text>
+<rect x="754" y="44" width="132" height="42" rx="4" class="c-apl"/>
+<text x="820.0" y="70" class="t t-xs k-apl" text-anchor="middle">tú</text>
+<text x="20" y="116" class="t t-s">la aplicación (tu código)</text>
+<rect x="210" y="90" width="132" height="42" rx="4" class="c-apl"/>
+<text x="276.0" y="116" class="t t-xs k-apl" text-anchor="middle">tú</text>
+<rect x="346" y="90" width="132" height="42" rx="4" class="c-apl"/>
+<text x="412.0" y="116" class="t t-xs k-apl" text-anchor="middle">tú</text>
+<rect x="482" y="90" width="132" height="42" rx="4" class="c-apl"/>
+<text x="548.0" y="116" class="t t-xs k-apl" text-anchor="middle">tú</text>
+<rect x="618" y="90" width="132" height="42" rx="4" class="c-apl"/>
+<text x="684.0" y="116" class="t t-xs k-apl" text-anchor="middle">tú</text>
+<rect x="754" y="90" width="132" height="42" rx="4" class="c-apl"/>
+<text x="820.0" y="116" class="t t-xs k-apl" text-anchor="middle">tú</text>
+<text x="20" y="162" class="t t-s">entorno (Node, contenedores)</text>
+<rect x="210" y="136" width="132" height="42" rx="4" class="c-apl"/>
+<text x="276.0" y="162" class="t t-xs k-apl" text-anchor="middle">tú</text>
+<rect x="346" y="136" width="132" height="42" rx="4" class="c-apl"/>
+<text x="412.0" y="162" class="t t-xs k-apl" text-anchor="middle">tú</text>
+<rect x="482" y="136" width="132" height="42" rx="4" class="c-apl"/>
+<text x="548.0" y="162" class="t t-xs k-apl" text-anchor="middle">tú</text>
+<rect x="618" y="136" width="132" height="42" rx="4" class="d-sis"/>
+<text x="684.0" y="162" class="t t-xs k-sis" text-anchor="middle">el proveedor</text>
+<rect x="754" y="136" width="132" height="42" rx="4" class="d-sis"/>
+<text x="820.0" y="162" class="t t-xs k-sis" text-anchor="middle">el proveedor</text>
+<text x="20" y="208" class="t t-s">sistema operativo y parches</text>
+<rect x="210" y="182" width="132" height="42" rx="4" class="c-apl"/>
+<text x="276.0" y="208" class="t t-xs k-apl" text-anchor="middle">tú</text>
+<rect x="346" y="182" width="132" height="42" rx="4" class="c-apl"/>
+<text x="412.0" y="208" class="t t-xs k-apl" text-anchor="middle">tú</text>
+<rect x="482" y="182" width="132" height="42" rx="4" class="d-sis"/>
+<text x="548.0" y="208" class="t t-xs k-sis" text-anchor="middle">el proveedor</text>
+<rect x="618" y="182" width="132" height="42" rx="4" class="d-sis"/>
+<text x="684.0" y="208" class="t t-xs k-sis" text-anchor="middle">el proveedor</text>
+<rect x="754" y="182" width="132" height="42" rx="4" class="d-sis"/>
+<text x="820.0" y="208" class="t t-xs k-sis" text-anchor="middle">el proveedor</text>
+<text x="20" y="254" class="t t-s">red virtual y reglas</text>
+<rect x="210" y="228" width="132" height="42" rx="4" class="c-apl"/>
+<text x="276.0" y="254" class="t t-xs k-apl" text-anchor="middle">tú</text>
+<rect x="346" y="228" width="132" height="42" rx="4" class="c-apl"/>
+<text x="412.0" y="254" class="t t-xs k-apl" text-anchor="middle">tú</text>
+<rect x="482" y="228" width="132" height="42" rx="4" class="d-sis"/>
+<text x="548.0" y="254" class="t t-xs k-sis" text-anchor="middle">el proveedor</text>
+<rect x="618" y="228" width="132" height="42" rx="4" class="d-sis"/>
+<text x="684.0" y="254" class="t t-xs k-sis" text-anchor="middle">el proveedor</text>
+<rect x="754" y="228" width="132" height="42" rx="4" class="d-sis"/>
+<text x="820.0" y="254" class="t t-xs k-sis" text-anchor="middle">el proveedor</text>
+<text x="20" y="300" class="t t-s">virtualización</text>
+<rect x="210" y="274" width="132" height="42" rx="4" class="c-apl"/>
+<text x="276.0" y="300" class="t t-xs k-apl" text-anchor="middle">tú</text>
+<rect x="346" y="274" width="132" height="42" rx="4" class="d-sis"/>
+<text x="412.0" y="300" class="t t-xs k-sis" text-anchor="middle">el proveedor</text>
+<rect x="482" y="274" width="132" height="42" rx="4" class="d-sis"/>
+<text x="548.0" y="300" class="t t-xs k-sis" text-anchor="middle">el proveedor</text>
+<rect x="618" y="274" width="132" height="42" rx="4" class="d-sis"/>
+<text x="684.0" y="300" class="t t-xs k-sis" text-anchor="middle">el proveedor</text>
+<rect x="754" y="274" width="132" height="42" rx="4" class="d-sis"/>
+<text x="820.0" y="300" class="t t-xs k-sis" text-anchor="middle">el proveedor</text>
+<text x="20" y="346" class="t t-s">hardware y red física</text>
+<rect x="210" y="320" width="132" height="42" rx="4" class="c-apl"/>
+<text x="276.0" y="346" class="t t-xs k-apl" text-anchor="middle">tú</text>
+<rect x="346" y="320" width="132" height="42" rx="4" class="d-sis"/>
+<text x="412.0" y="346" class="t t-xs k-sis" text-anchor="middle">el proveedor</text>
+<rect x="482" y="320" width="132" height="42" rx="4" class="d-sis"/>
+<text x="548.0" y="346" class="t t-xs k-sis" text-anchor="middle">el proveedor</text>
+<rect x="618" y="320" width="132" height="42" rx="4" class="d-sis"/>
+<text x="684.0" y="346" class="t t-xs k-sis" text-anchor="middle">el proveedor</text>
+<rect x="754" y="320" width="132" height="42" rx="4" class="d-sis"/>
+<text x="820.0" y="346" class="t t-xs k-sis" text-anchor="middle">el proveedor</text>
+<text x="20" y="392" class="t t-s">edificio, energía, guardias</text>
+<rect x="210" y="366" width="132" height="42" rx="4" class="c-apl"/>
+<text x="276.0" y="392" class="t t-xs k-apl" text-anchor="middle">tú</text>
+<rect x="346" y="366" width="132" height="42" rx="4" class="d-sis"/>
+<text x="412.0" y="392" class="t t-xs k-sis" text-anchor="middle">el proveedor</text>
+<rect x="482" y="366" width="132" height="42" rx="4" class="d-sis"/>
+<text x="548.0" y="392" class="t t-xs k-sis" text-anchor="middle">el proveedor</text>
+<rect x="618" y="366" width="132" height="42" rx="4" class="d-sis"/>
+<text x="684.0" y="392" class="t t-xs k-sis" text-anchor="middle">el proveedor</text>
+<rect x="754" y="366" width="132" height="42" rx="4" class="d-sis"/>
+<text x="820.0" y="392" class="t t-xs k-sis" text-anchor="middle">el proveedor</text>
+<text x="20" y="432" class="t t-xs t-m">Ejemplos: EC2, Compute Engine y Azure VMs (máquinas virtuales); ECS con Fargate, Cloud Run y Azure Container Apps (contenedores);</text>
+<text x="20" y="450" class="t t-xs t-m">Elastic Beanstalk, App Engine y Azure App Service (PaaS); Lambda, Cloud Run functions y Azure Functions (funciones).</text>
+</svg></div><figcaption><b>Quién se ocupa de cada capa.</b> Ocho capas, del edificio y la energía abajo hasta los datos, las identidades y los permisos arriba, en cinco columnas: tu propio centro de datos, máquinas virtuales, contenedores administrados, PaaS y funciones. Cada celda dice «tú» o «el proveedor». A medida que se avanza a la derecha, el proveedor se queda con más capas (la virtualización, el sistema operativo, el entorno), pero la fila de arriba dice «tú» en todas: los datos, quién entra y con qué permisos son siempre del cliente. Al pie, ejemplos de cada columna en AWS, Google Cloud y Azure.</figcaption></figure><div class="prose"><p>Los incidentes de seguridad en la nube suelen venir de la fila de arriba: un bucket público por error, una clave de acceso en un repositorio, un permiso <code>*</code> que nadie revisó.</p></div></section>
+<section><h2>IaaS, PaaS, contenedores administrados y serverless</h2><div class="prose"><p>El NIST describe tres <b>modelos de servicio</b>. En la <b>infraestructura como servicio</b> (<i>Infrastructure as a Service</i>, IaaS), el proveedor entrega máquinas virtuales, discos y redes, y el cliente pone el resto. En la <b>plataforma como servicio</b> (<i>Platform as a Service</i>, PaaS), el cliente entrega su aplicación y la plataforma la corre, la escala y la parchea. En el <b>software como servicio</b> (<i>Software as a Service</i>, SaaS), el cliente usa una aplicación terminada, como el correo o un CRM. Después de esa definición se popularizaron dos formas intermedias que hoy son las más usadas para un servicio como el de Diego Paz:</p><ul><li><b>Contenedores administrados</b> (<i>Containers as a Service</i>, CaaS): el cliente entrega la imagen del <a href="04-contenedores.html">capítulo 4</a> y el proveedor la corre. Puede ser un Kubernetes administrado (Amazon EKS, Google Kubernetes Engine, Azure Kubernetes Service), donde el proveedor opera el plano de control del <a href="05-kubernetes.html">capítulo 5</a> y el cliente los nodos y los manifiestos, o contenedores <b>sin servidor</b> (<i>serverless</i>) como AWS Fargate, Google Cloud Run o Azure Container Apps, donde ni siquiera hay nodos que mirar.</li><li><b>Funciones como servicio</b> (<i>Functions as a Service</i>, FaaS), la forma más pura de <i>serverless</i>: el cliente sube una función, y el proveedor la ejecuta cuando llega una petición o un evento y cobra por cada ejecución. AWS Lambda abrió el camino en 2014; Google Cloud tiene Cloud Run functions y Azure, Azure Functions.</li></ul><p><i>Serverless</i> no quiere decir que no haya servidores, sino que el cliente no los ve, no los parchea y no paga por ellos mientras no hacen nada.</p></div><figure class="fig fig-comparacion" id="08-diagrama-2"><div class="lienzo"><svg viewBox="0 0 900 400" style="min-width:760px" role="img" aria-label="Cuatro formas de correr la API de pedidos en la nube, de más control a menos trabajo. Máquinas virtuales: tres máquinas encendidas todo el mes, se paga por hora aunque no lleguen peticiones, tú instalas y parcheas. Kubernetes administrado: un plano de control que cobra por hora más los nodos; conviene con muchos servicios. Contenedores sin servidor: entregas la imagen y pagas por vCPU y memoria por hora de cada tarea, sin máquinas que ver. Funciones: entregas el código y pagas por petición y por milisegundo; si no hay tráfico no pagas, pero hay arranque en frío y límites de duración. Abajo, una flecha: hacia la izquierda más control y más trabajo de operación; hacia la derecha menos trabajo y más dependencia del proveedor.">
+<defs><marker id="f08d2-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f08d2-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f08d2-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f08d2-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f08d2-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<rect x="20" y="30" width="200" height="230" rx="10" class="c-tra"/>
+<text x="120" y="58" class="t t-s t-b k-tra" text-anchor="middle">Máquinas virtuales</text>
+<text x="120" y="80" class="t t-xs t-m" text-anchor="middle">EC2 · Compute Engine</text>
+<text x="34" y="120" class="t t-xs t-b">Qué entregas y cuidas:</text>
+<text x="34" y="140" class="t t-xs">tú: SO, parches, escalado</text>
+<text x="34" y="176" class="t t-xs t-b">Cómo se cobra:</text>
+<text x="34" y="196" class="t t-xs">pagas por hora encendida</text>
+<rect x="240" y="30" width="200" height="230" rx="10" class="c-tra"/>
+<text x="340" y="58" class="t t-s t-b k-tra" text-anchor="middle">Kubernetes administrado</text>
+<text x="340" y="80" class="t t-xs t-m" text-anchor="middle">EKS · GKE · AKS</text>
+<text x="254" y="120" class="t t-xs t-b">Qué entregas y cuidas:</text>
+<text x="254" y="140" class="t t-xs">tú: manifiestos y nodos</text>
+<text x="254" y="176" class="t t-xs t-b">Cómo se cobra:</text>
+<text x="254" y="196" class="t t-xs">plano de control + nodos</text>
+<rect x="460" y="30" width="200" height="230" rx="10" class="c-red"/>
+<text x="560" y="58" class="t t-s t-b k-red" text-anchor="middle">Contenedores sin servidor</text>
+<text x="560" y="80" class="t t-xs t-m" text-anchor="middle">Fargate · Cloud Run</text>
+<text x="474" y="120" class="t t-xs t-b">Qué entregas y cuidas:</text>
+<text x="474" y="140" class="t t-xs">tú: la imagen</text>
+<text x="474" y="176" class="t t-xs t-b">Cómo se cobra:</text>
+<text x="474" y="196" class="t t-xs">vCPU y memoria por hora</text>
+<rect x="680" y="30" width="200" height="230" rx="10" class="c-apl"/>
+<text x="780" y="58" class="t t-s t-b k-apl" text-anchor="middle">Funciones</text>
+<text x="780" y="80" class="t t-xs t-m" text-anchor="middle">Lambda · Azure Functions</text>
+<text x="694" y="120" class="t t-xs t-b">Qué entregas y cuidas:</text>
+<text x="694" y="140" class="t t-xs">tú: el código</text>
+<text x="694" y="176" class="t t-xs t-b">Cómo se cobra:</text>
+<text x="694" y="196" class="t t-xs">por petición y por ms</text>
+<path d="M120 300L780 300" class="ln" style="stroke:var(--accent);" marker-end="url(#f08d2-b)" marker-start="url(#f08d2-b)"/>
+<text x="120" y="326" class="t t-xs t-m">más control, más trabajo de operación</text>
+<text x="780" y="326" class="t t-xs t-m" text-anchor="end">menos trabajo, más atado al proveedor</text>
+<text x="450" y="360" class="t t-xs" text-anchor="middle">La misma imagen de contenedor del capítulo 4 corre en las tres primeras; la cuarta pide adaptar el código.</text>
+</svg></div><figcaption><b>Cuatro formas de correr la API de pedidos.</b> Cuatro columnas: máquinas virtuales (EC2, Compute Engine), Kubernetes administrado (EKS, GKE, AKS), contenedores sin servidor (Fargate, Cloud Run) y funciones (Lambda, Azure Functions). En cada una, qué entrega y cuida el equipo (de «el sistema operativo, los parches y el escalado» a «solo el código») y cómo se cobra (por hora encendida, plano de control más nodos, vCPU y memoria por hora, por petición y por milisegundo). Abajo, una flecha de dos puntas: a la izquierda, más control y más trabajo; a la derecha, menos trabajo y más atado al proveedor.</figcaption></figure><div class="prose"><p>No hay una forma correcta. Más control trae más trabajo de operación; menos trabajo trae más <b>dependencia del proveedor</b> (<i>vendor lock-in</i>): una función escrita para los eventos de Lambda no corre tal cual en Azure, mientras que la misma imagen de contenedor corre en EKS, en Cloud Run o en un servidor propio. La API de pedidos es un proceso HTTP con estado en una base de datos, que arranca rápido y atiende tráfico parejo durante el día: le sirven bien los contenedores, y el capítulo compara las cuatro formas con su factura.</p></div></section>
+<section><h2>Cómputo: máquinas virtuales, contenedores y funciones</h2><div class="prose"><p><b>Máquinas virtuales.</b> Una <b>instancia</b> (<i>instance</i>) de EC2 es una máquina virtual con un <b>tipo de instancia</b> (<i>instance type</i>) que fija sus recursos: un <code>t3.small</code> tiene 2 vCPU y 2 GiB de memoria; un <code>t3.medium</code>, 2 vCPU y 4 GiB. Los tipos <code>t</code> son <b>ampliables</b> (<i>burstable</i>): dan una fracción de la CPU de forma sostenida y acumulan créditos para picos cortos, lo que conviene a un servicio que pasa buena parte del día tranquilo. Los terminados en <code>g</code>, como <code>t4g.small</code>, usan procesadores Arm (Graviton, de AWS) y cuestan menos por hora: 0,0168 USD frente a 0,0208 del <code>t3.small</code> en us-east-1, según la lista pública de precios consultada el 5 de diciembre de 2026. Una máquina arranca desde una <b>imagen de máquina</b> (<i>machine image</i>; en AWS, AMI) y un <b>grupo de escalado automático</b> (<i>Auto Scaling group</i>) mantiene cuántas hay, igual que el <i>Deployment</i> mantiene réplicas: si una muere, crea otra.</p><p><b>Contenedores.</b> En EKS, el plano de control cobra por hora (0,10 USD en us-east-1) y los nodos son instancias de EC2 normales. En Fargate no hay nodos: cada tarea pide vCPU y memoria, y se paga 0,04048 USD por vCPU-hora y 0,004445 USD por GB-hora. Una tarea de 0,5 vCPU y 1 GB cuesta así unos 2,5 centavos de dólar la hora.</p><p><b>Funciones.</b> Lambda cobra 0,20 USD por millón de peticiones y 0,0000166667 USD por GB-segundo de ejecución (el primer tramo, en x86). Si no llegan peticiones, no cobra. A cambio, tiene un <b>arranque en frío</b> (<i>cold start</i>), los milisegundos o segundos que tarda en preparar un entorno nuevo cuando hace falta, y cada ejecución tiene un tiempo máximo.</p><p>Las cifras de este capítulo son precios <b>bajo demanda</b> (<i>on-demand</i>). Hay descuentos por comprometerse a uno o tres años (en AWS, los <i>Savings Plans</i>) y capacidad sobrante barata que el proveedor puede quitarte con poco aviso (las <b>instancias de spot</b>, <i>spot instances</i>), buena para trabajos que toleran interrupciones, como las pruebas del pipeline.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>La factura de la API de pedidos con cuatro formas de cómputo</h3></div><p>Vas a correr la calculadora del capítulo, que usa los precios públicos de AWS en us-east-1 consultados el 5 de diciembre de 2026 (están en <code>cap08_la_nube/precios-aws.json</code>, cada uno con su fuente). Necesitas Node 22.18 o más nuevo y el proyecto <code>pedidos-devops</code> (la descarga está en la primera práctica del <a href="07-infraestructura-como-codigo.html">capítulo 7</a>). Desde la carpeta <code>pedidos-devops</code>:</p><div class="cmds"><div class="cmd-panel" data-so="win mac linux"><div class="cmd-l"><code>node cap08_la_nube/costos.mjs</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap08_la_nube/costos.mjs --comparar</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap08_la_nube/costos.mjs --comparar --peticiones-mes=60000000</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap08_la_nube/costos.mjs --multi-az=no --instancia=t4g.small</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap08_la_nube/costos.mjs --salida-gb=2000</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node --test "cap08_la_nube/**/*.test.mjs"</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps"><li><span>En la primera factura, busca la línea más cara y cómo se calcula cada una.</span></li><li><span>En la comparación, mira cuánto suma el plano de control de Kubernetes y cuánto cuestan las funciones.</span></li><li><span>Multiplica por diez las peticiones y vuelve a comparar.</span></li><li><span>Quita Multi-AZ y cambia a Arm: ¿cuánto se ahorra y qué se pierde?</span></li></ol><p><b>Qué observar:</b> la arquitectura de referencia (3 <code>t3.small</code>, un balanceador, PostgreSQL <code>db.t4g.small</code> Multi-AZ, 50 GB en S3 y 200 GB de salida) suma <code>125,42 USD</code>; la línea más cara es la base de datos (<code>47,45</code>), por delante de las máquinas (<code>45,55</code>). En la comparación, Kubernetes da <code>198,42</code> (el plano de control suma 73 dólares aunque el clúster no haga nada), Fargate <code>133,93</code> y Lambda <code>87,07</code>, con apenas <code>7,20</code> de cómputo para 6 millones de peticiones. Con 60 millones, Lambda pasa a <code>151,87</code> y deja de ser la más barata: el pago por uso conviene cuando el uso es bajo o irregular. Sin Multi-AZ y con <code>t4g.small</code> la factura baja a <code>92,57</code>, y la próxima sección explica qué se pierde. Con 2.000 GB de salida, esa línea sola cuesta <code>171,00</code> y el total sube a <code>287,42</code>. Las pruebas terminan con <code>ℹ pass 13</code>.</p></div></section>
+<section><h2>Almacenamiento: de bloques, de archivos y de objetos</h2><div class="prose"><p>La nube ofrece tres formas de guardar datos, y cada una responde a una pregunta distinta: ¿lo usa una máquina como disco, lo comparten varias como carpeta o lo lee cualquiera por la red?</p></div><div class="analogia"><b>Imagínalo así</b><p>El almacenamiento de bloques es el disco duro de tu computadora: rápido y solo tuyo. El de archivos es la carpeta compartida de la oficina: varios abren los mismos documentos por su ruta. El de objetos es un guardamuebles enorme: cada caja lleva una etiqueta, se guarda y se saca entera, y nadie la abre adentro del depósito.</p></div><div class="prose"><ul><li><b>De bloques</b> (<i>block storage</i>): un disco virtual que se conecta a una máquina; el sistema operativo lo formatea y lo usa como propio. Es el más rápido y es el que usan las bases de datos. Ejemplos: Amazon EBS, Persistent Disk de Google Cloud y Azure Managed Disks. Un disco vive en una sola zona.</li><li><b>De archivos</b> (<i>file storage</i>): un sistema de archivos compartido por red (NFS o SMB) que montan varias máquinas a la vez, con carpetas, rutas y permisos. Ejemplos: Amazon EFS, Filestore y Azure Files.</li><li><b>De objetos</b> (<i>object storage</i>): un almacén de <b>objetos</b>, cada uno con su <b>clave</b> (<i>key</i>), su contenido y sus metadatos, guardados en un <b>bucket</b>. Se leen y escriben enteros por HTTP (<code>PUT</code>, <code>GET</code>), no se editan por partes, y escalan sin límite práctico. AWS dice que S3 está diseñado para once nueves de durabilidad (99,999999999 %). Ejemplos: Amazon S3, Google Cloud Storage y Azure Blob Storage. La API de S3 se volvió un estándar de hecho que imitan otros productos.</li></ul></div><figure class="fig fig-comparacion" id="08-diagrama-3"><div class="lienzo"><svg viewBox="0 0 900 400" style="min-width:760px" role="img" aria-label="Tres tipos de almacenamiento. De bloques: un disco virtual que se conecta a una sola máquina, el sistema operativo lo formatea y lo usa como propio; rápido, para la base de datos; ejemplos EBS, Persistent Disk y Azure Managed Disks. De archivos: una carpeta compartida por red, con rutas y permisos, que montan varias máquinas a la vez; ejemplos EFS, Filestore y Azure Files. De objetos: un almacén enorme de objetos con una clave y metadatos, que se leen y escriben enteros por HTTP; barato y durable, para artefactos, copias de respaldo e imágenes; ejemplos S3, Cloud Storage y Azure Blob Storage. En la API de pedidos: la base usa bloques, los artefactos y los respaldos van a objetos.">
+<defs><marker id="f08d3-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f08d3-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f08d3-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f08d3-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f08d3-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<rect x="20" y="24" width="275" height="300" rx="10" class="c-red"/>
+<text x="157" y="54" class="t t-b k-red" text-anchor="middle">De bloques</text>
+<text x="157" y="74" class="t t-xs t-m" text-anchor="middle">un disco virtual</text>
+<rect x="120" y="92" width="75" height="52" rx="6" class="caja"/>
+<text x="157" y="123" class="t t-xs" text-anchor="middle">disco</text>
+<text x="36" y="192" class="t t-xs">1 máquina lo monta y formatea</text>
+<text x="36" y="212" class="t t-xs">lee y escribe bloques sueltos</text>
+<text x="36" y="246" class="t t-xs t-b">Para:</text>
+<text x="72" y="246" class="t t-xs">la base de datos</text>
+<text x="36" y="300" class="t t-xs t-m">EBS · Persistent Disk · Managed Disks</text>
+<rect x="313" y="24" width="275" height="300" rx="10" class="c-tra"/>
+<text x="450" y="54" class="t t-b k-tra" text-anchor="middle">De archivos</text>
+<text x="450" y="74" class="t t-xs t-m" text-anchor="middle">una carpeta compartida</text>
+<rect x="403" y="98" width="95" height="44" rx="6" class="caja"/>
+<text x="450" y="125" class="t t-xs t-mono" text-anchor="middle">/compartido</text>
+<text x="329" y="192" class="t t-xs">varias máquinas la montan</text>
+<text x="329" y="212" class="t t-xs">rutas, carpetas y permisos</text>
+<text x="329" y="246" class="t t-xs t-b">Para:</text>
+<text x="365" y="246" class="t t-xs">archivos que comparten servidores</text>
+<text x="329" y="300" class="t t-xs t-m">EFS · Filestore · Azure Files</text>
+<rect x="606" y="24" width="275" height="300" rx="10" class="c-apl"/>
+<text x="743" y="54" class="t t-b k-apl" text-anchor="middle">De objetos</text>
+<text x="743" y="74" class="t t-xs t-m" text-anchor="middle">un depósito de objetos</text>
+<rect x="676" y="98" width="40" height="40" rx="20" class="caja"/>
+<rect x="724" y="98" width="40" height="40" rx="20" class="caja"/>
+<rect x="772" y="98" width="40" height="40" rx="20" class="caja"/>
+<text x="743" y="158" class="t t-xs t-mono" text-anchor="middle">pedidos-1.5.0.tgz</text>
+<text x="622" y="192" class="t t-xs">se usa por HTTP (PUT, GET)</text>
+<text x="622" y="212" class="t t-xs">objeto entero + clave + metadatos</text>
+<text x="622" y="246" class="t t-xs t-b">Para:</text>
+<text x="658" y="246" class="t t-xs">artefactos, respaldos, imágenes</text>
+<text x="622" y="300" class="t t-xs t-m">S3 · Cloud Storage · Blob Storage</text>
+<text x="20" y="360" class="t t-xs t-m">En la API de pedidos: PostgreSQL vive en bloques (lo administra RDS); los artefactos del pipeline y las copias de respaldo, en objetos.</text>
+</svg></div><figcaption><b>Tres formas de guardar.</b> Tres columnas. De bloques: un disco que una máquina monta y formatea, para la base de datos (EBS, Persistent Disk, Managed Disks). De archivos: una carpeta <code>/compartido</code> que varias máquinas montan, con rutas y permisos (EFS, Filestore, Azure Files). De objetos: tres objetos con su clave, como <code>pedidos-1.5.0.tgz</code>, que se leen enteros por HTTP, para artefactos, respaldos e imágenes (S3, Cloud Storage, Blob Storage). Al pie, qué usa la API de pedidos.</figcaption></figure><div class="prose"><p>En la API de pedidos, la base de datos vive en bloques, pero Gonzalo no administra el disco: usa una <b>base de datos administrada</b> (<i>managed database</i>), Amazon RDS para PostgreSQL (en Google Cloud, Cloud SQL; en Azure, Azure Database for PostgreSQL), que se ocupa de las copias de respaldo, los parches y la réplica en otra zona. Los artefactos firmados del <a href="06-entrega-continua.html">capítulo 6</a> y las copias de respaldo van a un bucket de S3, <code>pedidos-artefactos-proper-quokka</code>: el nombre que generó <code>random_pet</code> en el capítulo anterior, porque los nombres de bucket no se pueden repetir en todo S3. Cómo se diseña la persistencia del servicio por dentro está en <a href="https://aaramirez.github.io/backend/09-persistencia.html" target="_blank" rel="noopener">Backend y APIs</a>.</p></div></section>
+<section><h2>Redes: redes virtuales, subredes, balanceadores y DNS. Las redes por debajo están en «Cómo funciona un telco»</h2><div class="prose"><p>Las máquinas de Gonzalo no flotan en Internet: viven en una <b>red virtual</b> (<i>virtual private cloud</i>, VPC en AWS y Google Cloud; <i>virtual network</i>, VNet, en Azure), una red privada definida por software dentro del proveedor, con un rango de direcciones privadas. La de Tienda Ejemplo usa <code>10.0.0.0/16</code>. Cómo funcionan por debajo las direcciones IP, las máscaras, el enrutamiento y el DNS está en <a href="https://aaramirez.github.io/telco/05-ip.html" target="_blank" rel="noopener">«Cómo funciona un telco»</a>, en sus capítulos de <a href="https://aaramirez.github.io/telco/06-routing.html" target="_blank" rel="noopener">enrutamiento</a> y de <a href="https://aaramirez.github.io/telco/08-los-servicios-invisibles.html" target="_blank" rel="noopener">los servicios invisibles</a> (el de <a href="https://aaramirez.github.io/telco/11-donde-viven-las-aplicaciones.html" target="_blank" rel="noopener">dónde viven las aplicaciones</a> cuenta los centros de datos desde el lado del operador), y en <a href="https://aaramirez.github.io/redes-de-computadoras/temario.html" target="_blank" rel="noopener">Redes de computadoras</a>. Aquí importa cómo se arma.</p><ul><li><b>Subredes</b> (<i>subnets</i>): tramos de la red virtual, cada uno en una zona. Una <b>subred pública</b> tiene una ruta hacia la <b>puerta de enlace a Internet</b> (<i>internet gateway</i>); ahí vive lo que debe recibir tráfico de afuera, como el balanceador. Una <b>subred privada</b> no tiene esa ruta: ahí van las réplicas y la base de datos, y nadie de afuera puede llegarles directo. Si las réplicas necesitan salir (para descargar algo o llamar a otra API), lo hacen por una <b>NAT</b> (<i>Network Address Translation</i>, traducción de direcciones), que deja salir pero no entrar.</li><li><b>Grupos de seguridad</b> (<i>security groups</i>): cortafuegos con estado alrededor de cada recurso. El de las réplicas deja entrar al puerto 8000 solo desde el balanceador; el de la base deja entrar al 5432 solo desde las réplicas.</li><li><b>Balanceador de carga</b> (<i>load balancer</i>): el <b>Application Load Balancer</b> (ALB) de AWS recibe el HTTP de los clientes, revisa la salud de cada réplica con <code>/salud/lista</code> y reparte el tráfico, como el <i>Service</i> y el <i>Ingress</i> del capítulo 5. Un ALB pide subredes en al menos dos zonas: la nube empuja a repartir.</li><li><b>DNS</b>: Route 53 (en Google Cloud, Cloud DNS; en Azure, Azure DNS) responde que <code>api.tienda.ejemplo.com</code> es el balanceador.</li></ul></div><figure class="fig fig-arquitectura" id="08-diagrama-4"><div class="lienzo"><svg viewBox="0 0 900 520" style="min-width:780px" role="img" aria-label="La red virtual de la API de pedidos en us-east-1. Arriba, el cliente resuelve api.tienda.ejemplo.com con el DNS (Route 53) y llega por Internet a la puerta de enlace de la red virtual. Adentro, la red virtual 10.0.0.0/16 cruza tres zonas de disponibilidad. En cada zona hay tres subredes: una pública con un nodo del balanceador, una privada con una réplica del servicio en el puerto 8000 y una de datos; la base primaria está en la zona a y su réplica de espera en la zona b. Las réplicas salen a Internet por una NAT y nadie de afuera puede llegarles directo. Los grupos de seguridad dejan pasar del balanceador al 8000 y del servicio al 5432 de la base. Las redes por debajo (IP, enrutamiento, DNS) están en Cómo funciona un telco.">
+<defs><marker id="f08d4-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f08d4-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f08d4-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f08d4-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f08d4-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<rect x="330" y="14" width="240" height="36" rx="8" class="caja"/>
+<text x="450.0" y="37.0" class="t t-b" text-anchor="middle">cliente: api.tienda.ejemplo.com</text>
+<rect x="640" y="14" width="200" height="36" rx="8" class="d-inet"/>
+<text x="740.0" y="37.0" class="t t-b k-inet" text-anchor="middle">DNS (Route 53)</text>
+<path d="M570 32L638 32" class="ln" style="stroke:var(--accent);" marker-end="url(#f08d4-b)" marker-start="url(#f08d4-b)"/>
+<rect x="360" y="70" width="180" height="32" rx="8" class="d-inet"/>
+<text x="450.0" y="91.0" class="t t-b k-inet" text-anchor="middle">puerta de enlace a Internet</text>
+<path d="M450 50L450 68" class="ln" marker-end="url(#f08d4-a)"/>
+<rect x="20" y="116" width="860" height="360" rx="12" class="d-oper"/>
+<text x="130" y="136" class="t t-xs k-oper">VPC 10.0.0.0/16 · us-east-1</text>
+<rect x="40" y="148" width="260" height="316" rx="10" class="caja" style="fill:none;stroke-dasharray:5 4"/>
+<text x="170" y="168" class="t t-s t-b t-mono" text-anchor="middle">us-east-1a</text>
+<rect x="52" y="178" width="236" height="70" rx="6" class="c-apl"/>
+<text x="278" y="194" class="t t-xs t-mono k-apl" text-anchor="end">pública 10.0.0.0/24</text>
+<rect x="64" y="204" width="120" height="34" rx="8" class="caja"/>
+<text x="124.0" y="226.0" class="t t-b" text-anchor="middle">nodo del ALB</text>
+<rect x="192" y="204" width="84" height="34" rx="8" class="caja"/>
+<text x="234.0" y="226.0" class="t t-b" text-anchor="middle">NAT</text>
+<rect x="52" y="258" width="236" height="84" rx="6" class="c-tra"/>
+<text x="278" y="274" class="t t-xs t-mono k-tra" text-anchor="end">privada 10.0.10.0/24</text>
+<rect x="80" y="286" width="180" height="40" rx="8" class="caja"/>
+<text x="170.0" y="311.0" class="t t-b" text-anchor="middle">pedidos-1 :8000</text>
+<rect x="52" y="352" width="236" height="100" rx="6" class="c-red"/>
+<text x="278" y="370" class="t t-xs t-mono k-red" text-anchor="end">datos 10.0.20.0/24</text>
+<rect x="80" y="382" width="180" height="54" rx="8" class="caja"/>
+<text x="170.0" y="406.0" class="t t-b" text-anchor="middle">PostgreSQL :5432</text>
+<text x="170.0" y="423.0" class="t t-xs t-m" text-anchor="middle">primaria</text>
+<path d="M124 238L124 284" class="ln" style="stroke:var(--accent);" marker-end="url(#f08d4-b)"/>
+<rect x="320" y="148" width="260" height="316" rx="10" class="caja" style="fill:none;stroke-dasharray:5 4"/>
+<text x="450" y="168" class="t t-s t-b t-mono" text-anchor="middle">us-east-1b</text>
+<rect x="332" y="178" width="236" height="70" rx="6" class="c-apl"/>
+<text x="558" y="194" class="t t-xs t-mono k-apl" text-anchor="end">pública 10.0.1.0/24</text>
+<rect x="344" y="204" width="120" height="34" rx="8" class="caja"/>
+<text x="404.0" y="226.0" class="t t-b" text-anchor="middle">nodo del ALB</text>
+<rect x="332" y="258" width="236" height="84" rx="6" class="c-tra"/>
+<text x="558" y="274" class="t t-xs t-mono k-tra" text-anchor="end">privada 10.0.11.0/24</text>
+<rect x="360" y="286" width="180" height="40" rx="8" class="caja"/>
+<text x="450.0" y="311.0" class="t t-b" text-anchor="middle">pedidos-2 :8000</text>
+<rect x="332" y="352" width="236" height="100" rx="6" class="c-red"/>
+<text x="558" y="370" class="t t-xs t-mono k-red" text-anchor="end">datos 10.0.21.0/24</text>
+<rect x="360" y="382" width="180" height="54" rx="8" class="caja"/>
+<text x="450.0" y="406.0" class="t t-b" text-anchor="middle">PostgreSQL :5432</text>
+<text x="450.0" y="423.0" class="t t-xs t-m" text-anchor="middle">en espera (síncrona)</text>
+<path d="M404 238L404 284" class="ln" style="stroke:var(--accent);" marker-end="url(#f08d4-b)"/>
+<rect x="600" y="148" width="260" height="316" rx="10" class="caja" style="fill:none;stroke-dasharray:5 4"/>
+<text x="730" y="168" class="t t-s t-b t-mono" text-anchor="middle">us-east-1c</text>
+<rect x="612" y="178" width="236" height="70" rx="6" class="c-apl"/>
+<text x="838" y="194" class="t t-xs t-mono k-apl" text-anchor="end">pública 10.0.2.0/24</text>
+<rect x="624" y="204" width="120" height="34" rx="8" class="caja"/>
+<text x="684.0" y="226.0" class="t t-b" text-anchor="middle">nodo del ALB</text>
+<rect x="612" y="258" width="236" height="84" rx="6" class="c-tra"/>
+<text x="838" y="274" class="t t-xs t-mono k-tra" text-anchor="end">privada 10.0.12.0/24</text>
+<rect x="640" y="286" width="180" height="40" rx="8" class="caja"/>
+<text x="730.0" y="311.0" class="t t-b" text-anchor="middle">pedidos-3 :8000</text>
+<rect x="612" y="352" width="236" height="100" rx="6" class="c-red"/>
+<text x="838" y="370" class="t t-xs t-mono k-red" text-anchor="end">datos 10.0.22.0/24</text>
+<path d="M684 238L684 284" class="ln" style="stroke:var(--accent);" marker-end="url(#f08d4-b)"/>
+<path d="M450 102L450 110M100 110L660 110" class="ln" style="stroke:var(--accent);"/>
+<path d="M100 110L100 202" class="ln" style="stroke:var(--accent);" marker-end="url(#f08d4-b)"/>
+<path d="M380 110L380 202" class="ln" style="stroke:var(--accent);" marker-end="url(#f08d4-b)"/>
+<path d="M660 110L660 202" class="ln" style="stroke:var(--accent);" marker-end="url(#f08d4-b)"/>
+<path d="M262 409L356 409" class="ln ln-d" style="stroke:var(--good);" marker-end="url(#f08d4-g)"/>
+<text x="310" y="401" class="t t-xs" text-anchor="middle" style="fill:var(--good)">réplica</text>
+<text x="20" y="496" class="t t-xs t-m">Grupos de seguridad: ALB → 8000 de las réplicas; réplicas → 5432 de la base. Las réplicas salen por la NAT; nadie entra directo a ellas.</text>
+<text x="20" y="514" class="t t-xs t-m">Por debajo: direcciones IP, enrutamiento y DNS, en «Cómo funciona un telco».</text>
+</svg></div><figcaption><b>La red virtual de la API de pedidos.</b> Arriba, el cliente pregunta al DNS por <code>api.tienda.ejemplo.com</code> y entra por la puerta de enlace a Internet. Adentro, la red <code>10.0.0.0/16</code> cruza tres zonas de us-east-1. En cada zona, tres subredes: una pública con un nodo del ALB (y la NAT en la primera), una privada con una réplica <code>pedidos-N :8000</code> y una de datos; la base PostgreSQL primaria está en <code>us-east-1a</code> y su réplica de espera, síncrona, en <code>us-east-1b</code>. Al pie, las reglas de los grupos de seguridad y el enlace a las redes por debajo.</figcaption></figure><div class="prose"><p>Todo esto se escribe en <code>.tf</code>, como en el capítulo anterior (<code>aws_vpc</code>, <code>aws_subnet</code>, <code>aws_security_group</code>, <code>aws_lb</code>), y la red es lo primero que conviene tener como código, porque todo lo demás se apoya en ella.</p></div></section>
+<section><h2>Identidad y permisos (IAM) con el mínimo privilegio</h2><div class="prose"><p>Cada llamada a la API de la nube lleva una identidad, y cada identidad tiene permisos. El servicio que los administra se llama <b>IAM</b> (<i>Identity and Access Management</i>, gestión de identidades y accesos) en AWS y en Google Cloud; en Azure, los permisos se dan con <b>RBAC</b> (<i>role-based access control</i>, control de acceso basado en roles) sobre identidades de Microsoft Entra ID.</p></div><div class="analogia"><b>Imagínalo así</b><p>En un hotel, cada tarjeta abre ciertas puertas a ciertas horas. La de un huésped abre su cuarto y el gimnasio; la de limpieza, los cuartos de un piso de día; la del gerente, casi todo. Nadie le da al huésped la tarjeta del gerente «para que no moleste». Y si una tarjeta se pierde, se anula esa tarjeta, no se cambian todas las cerraduras.</p></div><div class="prose"><p>Las piezas, con los nombres de AWS:</p><ul><li><b>Identidades</b>: los <b>usuarios</b> (personas), los <b>roles</b> (identidades que se asumen por un rato, con credenciales temporales) y los servicios. La API de pedidos no usa una clave guardada en un archivo: corre con un <b>rol</b> que la nube le entrega a la máquina o al contenedor, y sus credenciales vencen solas.</li><li><b>Políticas</b> (<i>policies</i>): documentos JSON con <b>declaraciones</b> (<i>statements</i>). Cada una dice un <b>efecto</b> (<code>Allow</code> o <code>Deny</code>), unas <b>acciones</b> (<code>s3:GetObject</code>) y unos <b>recursos</b> (el ARN de un bucket o de un objeto), y admite comodines.</li><li><b>La evaluación</b>: todo empieza denegado (<b>denegación implícita</b>); un <code>Allow</code> que coincide lo permite; un <code>Deny</code> que coincide gana siempre (<b>denegación explícita</b>), aunque otra política lo permita.</li></ul><p>El <b>principio del mínimo privilegio</b> (<i>principle of least privilege</i>) pide dar a cada identidad lo que necesita para su trabajo y nada más. Es fácil de decir y tentador de saltar: <code>"Action": "s3:*"</code> sobre <code>"Resource": "*"</code> hace que todo funcione el primer día y que, el día que alguien robe esas credenciales, pueda borrar todos los buckets de la cuenta. La política mínima de la API de pedidos lee y escribe solo en su bucket, escribe solo en su grupo de registros, lee solo el secreto de su base de datos y, por si acaso, prohíbe borrar artefactos:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">{</span>
+<span class="ln">  "Version": "2012-10-17",</span>
+<span class="ln">  "Statement": [</span>
+<span class="ln">    { "Sid": "LeerArtefactosYGuardarRespaldos", "Effect": "Allow",</span>
+<span class="ln">      "Action": ["s3:GetObject", "s3:PutObject"],</span>
+<span class="ln">      "Resource": "arn:aws:s3:::pedidos-artefactos-proper-quokka/*" },</span>
+<span class="ln">    { "Sid": "NuncaBorrarArtefactos", "Effect": "Deny",</span>
+<span class="ln">      "Action": "s3:DeleteObject*",</span>
+<span class="ln">      "Resource": "arn:aws:s3:::pedidos-artefactos-proper-quokka/*" }</span>
+<span class="ln">  ]</span>
+<span class="ln">}</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div></div><figure class="fig fig-flujo" id="08-diagrama-5"><div class="lienzo"><svg viewBox="0 0 900 430" style="min-width:740px" role="img" aria-label="Cómo decide AWS si una petición está permitida. Entra una petición: el servicio de pedidos quiere hacer s3:DeleteObject sobre un artefacto. Primera pregunta: ¿alguna declaración Deny coincide con la acción y el recurso? Si sí, denegado explícito, y nada lo puede permitir. Si no, segunda pregunta: ¿alguna declaración Allow coincide? Si sí, permitido. Si no, denegado implícito: todo empieza denegado. Con la política mínima del capítulo, DeleteObject cae en la declaración NuncaBorrarArtefactos y se deniega; GetObject cae en el Allow y se permite; GetObject sobre otro bucket no coincide con nada y se deniega en silencio.">
+<defs><marker id="f08d5-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f08d5-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f08d5-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f08d5-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f08d5-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<rect x="20" y="30" width="260" height="70" rx="8" class="c-apl"/>
+<text x="150.0" y="55.0" class="t t-b k-apl" text-anchor="middle">petición</text>
+<text x="150.0" y="72.0" class="t t-xs t-m" text-anchor="middle">s3:DeleteObject sobre</text>
+<text x="150.0" y="86.0" class="t t-xs t-m" text-anchor="middle">…proper-quokka/pedidos-1.5.0.tgz</text>
+<path d="M280 65L338 65" class="ln" marker-end="url(#f08d5-a)"/>
+<rect x="340" y="30" width="260" height="70" rx="8" class="caja"/>
+<text x="470.0" y="62.0" class="t t-b" text-anchor="middle">¿coincide algún Deny?</text>
+<text x="470.0" y="79.0" class="t t-xs t-m" text-anchor="middle">acción y recurso, con comodines</text>
+<path d="M600 65L658 65" class="ln" style="stroke:var(--warm);" marker-end="url(#f08d5-w)"/>
+<text x="612" y="56" class="t t-xs t-b" style="fill:var(--warm)">sí</text>
+<rect x="660" y="30" width="220" height="70" rx="8" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)"/>
+<text x="770" y="60" class="t t-s t-b" text-anchor="middle" style="fill:var(--warm)">DENEGADO explícito</text>
+<text x="770" y="80" class="t t-xs" text-anchor="middle">nada lo puede permitir</text>
+<path d="M470 100L470 158" class="ln" marker-end="url(#f08d5-a)"/>
+<text x="480" y="134" class="t t-xs t-b">no</text>
+<rect x="340" y="160" width="260" height="70" rx="8" class="caja"/>
+<text x="470.0" y="192.0" class="t t-b" text-anchor="middle">¿coincide algún Allow?</text>
+<text x="470.0" y="209.0" class="t t-xs t-m" text-anchor="middle">en alguna política que aplique</text>
+<path d="M600 195L658 195" class="ln" style="stroke:var(--good);" marker-end="url(#f08d5-g)"/>
+<text x="612" y="186" class="t t-xs t-b" style="fill:var(--good)">sí</text>
+<rect x="660" y="160" width="220" height="70" rx="8" class="caja" style="fill:var(--good-soft);stroke:var(--good)"/>
+<text x="770" y="200" class="t t-s t-b" text-anchor="middle" style="fill:var(--good)">PERMITIDO</text>
+<path d="M470 230L470 288" class="ln" marker-end="url(#f08d5-a)"/>
+<text x="480" y="264" class="t t-xs t-b">no</text>
+<rect x="340" y="290" width="260" height="60" rx="8" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)"/>
+<text x="470" y="318" class="t t-s t-b" text-anchor="middle" style="fill:var(--warm)">DENEGADO implícito</text>
+<text x="470" y="338" class="t t-xs" text-anchor="middle">todo empieza denegado</text>
+<text x="20" y="160" class="t t-xs t-b">Con la política mínima:</text>
+<text x="20" y="180" class="t t-xs t-mono" style="fill:var(--warm)">DeleteObject → Deny</text>
+<text x="20" y="196" class="t t-xs t-mono">«NuncaBorrarArtefactos»</text>
+<text x="20" y="220" class="t t-xs t-mono" style="fill:var(--good)">GetObject del artefacto</text>
+<text x="20" y="236" class="t t-xs t-mono" style="fill:var(--good)">→ Allow</text>
+<text x="20" y="260" class="t t-xs t-mono">GetObject de otro bucket</text>
+<text x="20" y="276" class="t t-xs t-mono" style="fill:var(--warm)">→ implícito</text>
+<rect x="20" y="372" width="860" height="46" rx="8" class="caja" style="opacity:.8"/>
+<text x="36" y="392" class="t t-xs t-m">Simplificado: AWS también evalúa condiciones, políticas del recurso, límites de permisos y las de la organización.</text>
+<text x="36" y="408" class="t t-xs t-m">La regla de oro no cambia: un Deny que coincide gana siempre.</text>
+</svg></div><figcaption><b>Cómo se decide una petición.</b> Entra <code>s3:DeleteObject</code> sobre el artefacto <code>pedidos-1.5.0.tgz</code>. Primera pregunta: ¿coincide algún <code>Deny</code>? Si sí, denegado explícito y nada lo puede permitir. Si no, segunda: ¿coincide algún <code>Allow</code>? Si sí, permitido; si no, denegado implícito. A la izquierda, tres casos con la política mínima: <code>DeleteObject</code> cae en «NuncaBorrarArtefactos», <code>GetObject</code> del artefacto cae en el <code>Allow</code> y <code>GetObject</code> de otro bucket no coincide con nada. Al pie, lo que la figura simplifica: condiciones, políticas del recurso, límites de permisos y las de la organización.</figcaption></figure><div class="prose"><p>¿Cómo se sabe qué necesita un servicio? Mirando qué usa de verdad. AWS anota cada llamada en <b>CloudTrail</b>, su registro de auditoría, y herramientas como IAM Access Analyzer pueden proponer una política a partir de esa actividad. El proyecto trae un evaluador didáctico que hace las dos cosas a escala chica: decide una petición con las reglas de arriba y revisa una política contra un registro de acciones usadas. Cómo se defiende una cuenta de un ataque es tema de <a href="https://aaramirez.github.io/seguridad-informatica/temario.html" target="_blank" rel="noopener">Seguridad informática</a>.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>¿Esta política da de más? El evaluador de IAM del capítulo</h3></div><p>Vas a comparar dos políticas para la API de pedidos: una amplia, como las que se escriben «para que funcione», y la mínima. El registro de acciones usadas (<code>acciones-usadas.json</code>) son cinco llamadas de ejemplo, como las anotaría CloudTrail en un mes. Desde la carpeta <code>pedidos-devops</code>:</p><div class="cmds"><div class="cmd-panel" data-so="win mac linux"><div class="cmd-l"><code>node cap08_la_nube/iam.mjs revisar cap08_la_nube/politicas/pedidos-amplia.json cap08_la_nube/politicas/acciones-usadas.json</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap08_la_nube/iam.mjs revisar cap08_la_nube/politicas/pedidos-minima.json cap08_la_nube/politicas/acciones-usadas.json</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap08_la_nube/iam.mjs evaluar cap08_la_nube/politicas/pedidos-amplia.json s3:DeleteObject arn:aws:s3:::pedidos-artefactos-proper-quokka/pedidos-1.5.0.tgz</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap08_la_nube/iam.mjs evaluar cap08_la_nube/politicas/pedidos-minima.json s3:DeleteObject arn:aws:s3:::pedidos-artefactos-proper-quokka/pedidos-1.5.0.tgz</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap08_la_nube/iam.mjs evaluar cap08_la_nube/politicas/pedidos-minima.json s3:GetObject arn:aws:s3:::otro-bucket/clientes.csv</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps"><li><span>Lee los hallazgos de la política amplia: cuáles son graves y cuál es solo un aviso.</span></li><li><span>Compara con la revisión de la mínima.</span></li><li><span>En las tres evaluaciones, anota la decisión y la declaración que la tomó.</span></li></ol><p><b>Qué observar:</b> la amplia termina en <code>8 hallazgo(s), 7 grave(s).</code>: <code>s3:*</code>, <code>logs:*</code> y <code>sqs:*</code> permiten todo en su servicio, cuatro declaraciones valen para <code>Resource "*"</code> y <code>ColasPorSiAcaso</code> lleva el aviso <code>nadie la usó en el período revisado: candidata a quitarse</code>. La mínima dice <code>Sin hallazgos: la política da lo que el servicio usa y nada más.</code>. Borrar el artefacto da <code>PERMITIDO por la declaración «TodoS3»</code> con la amplia y <code>DENEGADO (explícito) por la declaración «NuncaBorrarArtefactos»</code> con la mínima, y leer otro bucket da <code>DENEGADO (implícito: ninguna declaración lo permite)</code>. El evaluador no entiende condiciones ni políticas de recursos: para eso está el simulador de políticas de AWS, que pide cuenta.</p></div></section>
+<section><h2>Regiones, zonas y alta disponibilidad</h2><div class="prose"><p>Un proveedor de nube no es un solo centro de datos. Se organiza en <b>regiones</b> (<i>regions</i>), áreas geográficas como <code>us-east-1</code> (Norte de Virginia) o <code>sa-east-1</code> (São Paulo), y cada región en <b>zonas de disponibilidad</b> (<i>availability zones</i>, AZ): uno o más centros de datos con energía, refrigeración y red propias, separados entre sí para que un incendio o un corte de luz no afecte a dos a la vez, y unidos por enlaces de baja latencia. La documentación de AWS dice que cada región tiene al menos tres zonas. Un detalle que confunde: en las regiones más viejas, <code>us-east-1a</code> de una cuenta puede no ser el mismo lugar que <code>us-east-1a</code> de otra; el identificador estable es el <b>AZ ID</b>, como <code>use1-az1</code>.</p></div><div class="analogia"><b>Imagínalo así</b><p>Una cadena de farmacias no guarda todo su inventario en un solo local. Tiene varias sucursales en la misma ciudad, cerca unas de otras pero con su propia luz y su propia puerta: si una se inunda, los clientes caminan a la de al lado. Y guarda un depósito en otra ciudad, por si algo afecta a toda la ciudad, aunque traer mercancía de allá tarde días.</p></div><div class="prose"><p>La <b>alta disponibilidad</b> (<i>high availability</i>) en la nube empieza por repartir en zonas. Las réplicas de la API se distribuyen por turnos entre <code>us-east-1a</code>, <code>us-east-1b</code> y <code>us-east-1c</code>, el balanceador vive en las tres y la base PostgreSQL es <b>Multi-AZ</b>: RDS mantiene una réplica de espera en otra zona con <b>replicación síncrona</b> (cada escritura se confirma en las dos) y la promueve si la primaria cae. Esa réplica no atiende lecturas; está para tomar el relevo. La regla del diseño es pensar qué pasa si falla cada pieza: una réplica, una zona, la base.</p></div><figure class="fig fig-esquema" id="08-diagrama-6"><div class="lienzo"><svg viewBox="0 0 900 460" style="min-width:760px" role="img" aria-label="Regiones y zonas de disponibilidad. A la izquierda, la región us-east-1, Norte de Virginia: tres o más zonas de disponibilidad, cada una con uno o más centros de datos con energía y red propias, unidas por enlaces de baja latencia. La API de pedidos reparte sus réplicas y su base entre las zonas: si se cae una zona, siguen las otras. A la derecha, otra región, sa-east-1, São Paulo, más cerca de los clientes del sur pero más cara: un t3.small cuesta 0,0336 dólares la hora frente a 0,0208 en us-east-1. Entre regiones hay cientos o miles de kilómetros: una copia en otra región protege de un desastre regional, pero replica con retraso. Abajo, qué protege cada nivel: varias réplicas protegen de una máquina, varias zonas de un centro de datos, varias regiones de una región entera.">
+<defs><marker id="f08d6-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f08d6-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f08d6-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f08d6-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f08d6-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<rect x="20" y="20" width="520" height="300" rx="12" class="d-oper"/>
+<text x="40" y="46" class="t t-s t-b k-oper">región us-east-1 (Norte de Virginia)</text>
+<rect x="40" y="64" width="150" height="200" rx="10" class="caja"/>
+<text x="115" y="86" class="t t-xs t-mono t-b" text-anchor="middle">us-east-1a</text>
+<rect x="58" y="100" width="52" height="40" rx="4" class="c-tra"/>
+<text x="84" y="125" class="t t-xs k-tra" text-anchor="middle">CD</text>
+<rect x="118" y="100" width="52" height="40" rx="4" class="c-tra"/>
+<text x="144" y="125" class="t t-xs k-tra" text-anchor="middle">CD</text>
+<text x="115" y="164" class="t t-xs t-m" text-anchor="middle">energía y red propias</text>
+<rect x="60" y="178" width="110" height="26" rx="5" class="c-apl"/>
+<text x="115" y="196" class="t t-xs t-mono k-apl" text-anchor="middle">pedidos-1</text>
+<rect x="60" y="214" width="110" height="26" rx="5" class="c-red"/>
+<text x="115" y="232" class="t t-xs k-red" text-anchor="middle">base primaria</text>
+<rect x="206" y="64" width="150" height="200" rx="10" class="caja"/>
+<text x="281" y="86" class="t t-xs t-mono t-b" text-anchor="middle">us-east-1b</text>
+<rect x="224" y="100" width="52" height="40" rx="4" class="c-tra"/>
+<text x="250" y="125" class="t t-xs k-tra" text-anchor="middle">CD</text>
+<rect x="284" y="100" width="52" height="40" rx="4" class="c-tra"/>
+<text x="310" y="125" class="t t-xs k-tra" text-anchor="middle">CD</text>
+<text x="281" y="164" class="t t-xs t-m" text-anchor="middle">energía y red propias</text>
+<rect x="226" y="178" width="110" height="26" rx="5" class="c-apl"/>
+<text x="281" y="196" class="t t-xs t-mono k-apl" text-anchor="middle">pedidos-2</text>
+<rect x="226" y="214" width="110" height="26" rx="5" class="c-red"/>
+<text x="281" y="232" class="t t-xs k-red" text-anchor="middle">base espera</text>
+<rect x="372" y="64" width="150" height="200" rx="10" class="caja"/>
+<text x="447" y="86" class="t t-xs t-mono t-b" text-anchor="middle">us-east-1c</text>
+<rect x="390" y="100" width="52" height="40" rx="4" class="c-tra"/>
+<text x="416" y="125" class="t t-xs k-tra" text-anchor="middle">CD</text>
+<rect x="450" y="100" width="52" height="40" rx="4" class="c-tra"/>
+<text x="476" y="125" class="t t-xs k-tra" text-anchor="middle">CD</text>
+<text x="447" y="164" class="t t-xs t-m" text-anchor="middle">energía y red propias</text>
+<rect x="392" y="178" width="110" height="26" rx="5" class="c-apl"/>
+<text x="447" y="196" class="t t-xs t-mono k-apl" text-anchor="middle">pedidos-3</text>
+<path d="M190 150L204 150" class="ln"/>
+<path d="M356 150L370 150" class="ln"/>
+<text x="40" y="290" class="t t-xs t-m">enlaces de baja latencia entre zonas: la base replica síncrona</text>
+<rect x="600" y="60" width="280" height="200" rx="12" class="d-oper"/>
+<text x="740" y="86" class="t t-s t-b k-oper" text-anchor="middle">región sa-east-1 (São Paulo)</text>
+<text x="740" y="120" class="t t-xs" text-anchor="middle">más cerca de los clientes del sur</text>
+<text x="740" y="146" class="t t-xs t-mono" text-anchor="middle">t3.small: 0,0336 USD/h</text>
+<text x="740" y="166" class="t t-xs t-mono t-m" text-anchor="middle">(en us-east-1: 0,0208)</text>
+<text x="740" y="200" class="t t-xs" text-anchor="middle">copia de respaldo asíncrona</text>
+<text x="740" y="218" class="t t-xs" text-anchor="middle">para un desastre regional</text>
+<path d="M540 170L598 170" class="ln ln-d" style="stroke:var(--accent);" marker-end="url(#f08d6-b)"/>
+<text x="570" y="150" class="t t-xs" text-anchor="middle" style="fill:var(--accent)">miles</text>
+<text x="570" y="162" class="t t-xs" text-anchor="middle" style="fill:var(--accent)">de km</text>
+<rect x="20" y="340" width="280" height="80" rx="8" class="caja"/>
+<text x="160" y="368" class="t t-s t-b" text-anchor="middle">varias réplicas</text>
+<text x="160" y="390" class="t t-xs t-m" text-anchor="middle">protege de una máquina que falla</text>
+<rect x="310" y="340" width="280" height="80" rx="8" class="caja"/>
+<text x="450" y="368" class="t t-s t-b" text-anchor="middle">varias zonas</text>
+<text x="450" y="390" class="t t-xs t-m" text-anchor="middle">protege de un centro de datos que se cae</text>
+<rect x="600" y="340" width="280" height="80" rx="8" class="caja"/>
+<text x="740" y="368" class="t t-s t-b" text-anchor="middle">varias regiones</text>
+<text x="740" y="390" class="t t-xs t-m" text-anchor="middle">protege de una región entera</text>
+<text x="20" y="446" class="t t-xs t-m">Precios EC2 bajo demanda, Linux, consultados el 2026-12-05.</text>
+</svg></div><figcaption><b>Regiones y zonas.</b> A la izquierda, la región <code>us-east-1</code> con tres zonas, cada una con dos centros de datos y energía y red propias; en cada zona, una réplica de la API, y en las dos primeras, la base primaria y la de espera. A la derecha, la región <code>sa-east-1</code>, a miles de kilómetros, más cerca de los clientes del sur y más cara (un <code>t3.small</code> a 0,0336 USD la hora frente a 0,0208), con una copia de respaldo asíncrona para un desastre regional. Abajo, tres niveles: varias réplicas protegen de una máquina, varias zonas de un centro de datos, varias regiones de una región entera.</figcaption></figure><div class="prose"><p>El simulador de zonas del proyecto hace la cuenta con 150 peticiones por segundo por réplica y una demanda de 300 en la hora pico (datos de ejemplo). Con todo en dos zonas y la base sin réplica de espera, apagar la zona de la base tumba la API aunque queden réplicas vivas:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">node cap08_la_nube/zonas.mjs --zonas=2 --multi-az=no --apagar=us-east-1a</span>
+<span class="ln">...</span>
+<span class="ln">Al instante: caído (1 réplica, 150 de 300 peticiones/s, 0 % atendido)</span>
+<span class="ln">Después del escalado: caído (3 réplicas, 450 peticiones/s)</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Con tres zonas y Multi-AZ, la misma caída deja la API degradada mientras la base conmuta, con 2 réplicas para 300 peticiones por segundo, y el escalado automático la devuelve a 3. Ir a <b>varias regiones</b> protege de la caída de una región entera, pero cuesta mucho más que el doble: datos replicados con retraso entre continentes, DNS que cambia de región y un equipo que lo ensaye. La mayoría de los servicios empieza con varias zonas en una región y una copia de respaldo en otra. Elegir región es también elegir latencia para los clientes y precio: <code>sa-east-1</code> está más cerca de Quito o de Lima que Virginia, y sus máquinas cuestan un 60 % más. Para Tienda Ejemplo, el curso usa <code>us-east-1</code>. Los objetivos de cuánta caída es aceptable se fijan con los SLO del <a href="10-sre.html">capítulo 10</a>.</p></div><div class="lab" id="08-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Apaga una zona de disponibilidad y mira qué sigue funcionando</h3></div><p class="hint">Reparte la API en una, dos o tres zonas de us-east-1, elige las réplicas mínimas, la demanda de la hora pico y si la base es Multi-AZ. Apaga una zona y mira qué réplicas mueren, qué pasa con la base y cuánto tráfico se atiende. Después deja que el escalado automático reaccione. Prueba con todo en una sola zona.</p><style>
+[id="08-lab-2"] .c8z-rot{font:700 .7rem var(--f-display);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);display:block;margin:10px 0 6px}
+[id="08-lab-2"] .c8z-check{display:flex;gap:6px;align-items:center;font:500 .86rem var(--f-display)}
+[id="08-lab-2"] .c8z-region{border:1.5px dashed var(--line);border-radius:12px;padding:10px;margin-top:12px}
+[id="08-lab-2"] .c8z-alb{border:1.5px solid var(--accent);background:var(--accent-soft);border-radius:8px;padding:6px 10px;font:600 .8rem var(--f-body);text-align:center;margin-bottom:10px}
+[id="08-lab-2"] .c8z-alb.mal{border-color:var(--warm);background:var(--warm-soft);color:var(--warm)}
+[id="08-lab-2"] .c8z-zonas{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:8px}
+[id="08-lab-2"] .c8z-z{border:1.5px solid var(--line);border-radius:10px;background:var(--card);padding:8px;min-width:0}
+[id="08-lab-2"] .c8z-z.apagada{background:var(--warm-soft);border-color:var(--warm);opacity:.85}
+[id="08-lab-2"] .c8z-z.fuera{opacity:.35}
+[id="08-lab-2"] .c8z-z h4{margin:0 0 6px;font:700 .8rem var(--f-mono)}
+[id="08-lab-2"] .c8z-pods{display:flex;flex-wrap:wrap;gap:4px;min-height:26px}
+[id="08-lab-2"] .c8z-pod{font:600 .66rem var(--f-mono);border-radius:5px;padding:3px 5px;background:var(--good-soft);color:var(--good);border:1px solid var(--good)}
+[id="08-lab-2"] .c8z-pod.muerta{background:transparent;color:var(--warm);border-color:var(--warm);text-decoration:line-through}
+[id="08-lab-2"] .c8z-pod.nueva{border-style:dashed}
+[id="08-lab-2"] .c8z-db{margin-top:6px;font:600 .72rem var(--f-body);border-radius:6px;padding:3px 6px;border:1px solid var(--line);display:inline-block}
+[id="08-lab-2"] .c8z-db.pri{border-color:var(--accent);color:var(--accent)}
+[id="08-lab-2"] .c8z-db.caida{border-color:var(--warm);color:var(--warm);text-decoration:line-through}
+[id="08-lab-2"] .c8z-z .btns{margin-top:8px}
+[id="08-lab-2"] .c8z-medidor{height:12px;border-radius:6px;background:var(--line);overflow:hidden;margin-top:10px}
+[id="08-lab-2"] .c8z-medidor i{display:block;height:100%;background:var(--good);transition:width .3s}
+[id="08-lab-2"] .c8z-medidor i.deg{background:var(--warm)}
+[id="08-lab-2"] .c8z-estado{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font:600 .85rem var(--f-display);margin-top:6px}
+[id="08-lab-2"] .readout.texto{display:block;line-height:1.55;font-family:var(--f-body)}
+</style>
+<p class="hint">Simulado, con la lógica de <code>zonas.mjs</code>: cada réplica atiende 150 peticiones por segundo y la demanda es un dato de ejemplo.</p>
+<span class="c8z-rot">Zonas que usa la arquitectura</span>
+<div class="btns" id="c8z-nz" role="group" aria-label="Número de zonas">
+  <button type="button" data-n="1" aria-pressed="false">1 zona</button>
+  <button type="button" data-n="2" aria-pressed="false">2 zonas</button>
+  <button type="button" data-n="3" aria-pressed="true">3 zonas</button>
+</div>
+<div class="ctls" style="margin-top:10px">
+  <label class="ctl"><span>Réplicas mínimas (escalado de 3 a 10)</span><output id="c8z-o-rep">3</output>
+    <input type="range" id="c8z-rep" min="3" max="10" step="1" value="3" aria-label="Réplicas mínimas"></label>
+  <label class="ctl"><span>Demanda en la hora pico (peticiones/s)</span><output id="c8z-o-dem">300</output>
+    <input type="range" id="c8z-dem" min="100" max="900" step="50" value="300" aria-label="Demanda"></label>
+</div>
+<label class="c8z-check" style="margin-top:8px"><input type="checkbox" id="c8z-maz" checked> Base de datos Multi-AZ</label>
+<div class="btns" style="margin-top:8px">
+  <button type="button" id="c8z-escalar" aria-pressed="false">Dejar que el escalado automático reaccione</button>
+  <button type="button" id="c8z-encender">Encender todas las zonas</button>
+</div>
+<div class="c8z-region">
+  <div class="c8z-alb" id="c8z-alb">Balanceador (ALB) en las zonas elegidas</div>
+  <div class="c8z-zonas" id="c8z-zonas"></div>
+  <div class="c8z-medidor"><i id="c8z-barra"></i></div>
+  <div class="c8z-estado"><span id="c8z-est"></span><span id="c8z-cap"></span></div>
+</div>
+<div class="readout texto" id="c8z-out" aria-live="polite"></div></div></section>
+<section><h2>Costos y FinOps</h2><div class="prose"><p>En un centro de datos propio, el costo se decide una vez, al comprar el hardware. En la nube se decide en cada <code>apply</code>: una variable <code>replicas = 10</code> olvidada en preproducción, un disco que nadie borró, un balanceador de una prueba de hace seis meses. La factura llega al mes siguiente, cuando el gasto ya ocurrió.</p><p><b>FinOps</b> es la práctica de gestionar ese gasto entre ingeniería, finanzas y negocio. La FinOps Foundation la define como un marco operativo y una práctica cultural que maximiza el valor de negocio de la tecnología, y la ordena en tres fases que se repiten: <b>informar</b> (<i>inform</i>: ver cuánto cuesta cada cosa y de quién es), <b>optimizar</b> (<i>optimize</i>: encontrar dónde se gasta de más) y <b>operar</b> (<i>operate</i>: hacer los cambios y sostenerlos). Lo concreto, en un equipo como el de Gonzalo:</p><ul><li><b>Etiquetas</b> (<i>tags</i>) en cada recurso, con el servicio, el ambiente y el equipo, para repartir la factura. Con infraestructura como código se ponen una vez en el módulo y no se olvidan.</li><li><b>Presupuestos y alertas</b>: un aviso cuando el mes va camino de pasar lo previsto, antes de que pase.</li><li><b>Ajustar el tamaño</b> (<i>rightsizing</i>): una máquina al 5 % de CPU todo el mes es dinero tirado. Las métricas del <a href="09-observabilidad.html">capítulo 9</a> dicen cuánto se usa de verdad.</li><li><b>Apagar lo que no se usa</b>: los ambientes de desarrollo y pruebas no necesitan correr de noche ni el fin de semana.</li><li><b>Mirar el tráfico</b>: la salida de datos a Internet se cobra por GB, y una NAT cobra por hora y por GB procesado (la página pública de precios de VPC pone de ejemplo 0,045 USD por hora y 0,045 USD por GB en Ohio, consultada el 5 de diciembre de 2026). Son las líneas que más sorprenden.</li><li><b>Ver el costo en el pull request</b>: herramientas como Infracost leen el plan de OpenTofu o Terraform y comentan cuánto sube o baja la factura con el cambio, junto al plan del capítulo 7.</li></ul></div><div class="lab" id="08-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Calculadora de costos: arma la arquitectura de la API de pedidos con distintas opciones y mira la factura mensual</h3></div><p class="hint">Elige la forma de cómputo (máquinas virtuales, Kubernetes, Fargate o Lambda), el tipo de máquina, las réplicas, la clase de la base y si es Multi-AZ, los GB guardados y los que salen a Internet. Mira cada línea de la factura con su cuenta, el total y la comparación de las cuatro formas de cómputo con el resto igual. Con Lambda, sube las peticiones del mes hasta que deje de convenir.</p><style>
+[id="08-lab-1"] .c8c-rot{font:700 .7rem var(--f-display);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);display:block;margin:10px 0 6px}
+[id="08-lab-1"] .ctl select{grid-column:1/-1;font:500 .85rem var(--f-body);padding:4px 6px;border-radius:6px;border:1px solid var(--line);background:var(--paper);color:var(--ink)}
+[id="08-lab-1"] .c8c-check{display:flex;gap:6px;align-items:center;font:500 .86rem var(--f-display)}
+[id="08-lab-1"] .c8c-fact{border:1.5px solid var(--line);border-radius:10px;background:var(--card);padding:10px 12px;margin-top:12px}
+[id="08-lab-1"] .c8c-l{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:5px 0;border-bottom:1px solid var(--line)}
+[id="08-lab-1"] .c8c-l:last-of-type{border-bottom:0}
+[id="08-lab-1"] .c8c-l span{font:500 .82rem var(--f-body);min-width:0;overflow-wrap:anywhere}
+[id="08-lab-1"] .c8c-l b{font:700 .85rem var(--f-mono);text-align:right}
+[id="08-lab-1"] .c8c-l small{grid-column:1/-1;font:400 .72rem var(--f-mono);color:var(--muted);overflow-wrap:anywhere}
+[id="08-lab-1"] .c8c-barra{grid-column:1/-1;height:8px;border-radius:4px;background:var(--accent);min-width:2px;transition:width .25s}
+[id="08-lab-1"] .c8c-barra.red{background:var(--warm)}
+[id="08-lab-1"] .c8c-barra.datos{background:var(--good)}
+[id="08-lab-1"] .c8c-total{display:flex;justify-content:space-between;align-items:baseline;margin-top:8px;font:700 1.05rem var(--f-display)}
+[id="08-lab-1"] .c8c-total b{font:700 1.25rem var(--f-mono);color:var(--accent)}
+[id="08-lab-1"] .c8c-comp{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:8px;margin-top:8px}
+[id="08-lab-1"] .c8c-comp div{border:1px solid var(--line);border-radius:8px;padding:6px 8px;font:500 .78rem var(--f-body);background:var(--paper)}
+[id="08-lab-1"] .c8c-comp div.actual{border-color:var(--accent);box-shadow:inset 3px 0 0 var(--accent)}
+[id="08-lab-1"] .c8c-comp b{display:block;font:700 .9rem var(--f-mono)}
+[id="08-lab-1"] .c8c-oculto{display:none}
+[id="08-lab-1"] .readout.texto{display:block;line-height:1.55;font-family:var(--f-body)}
+</style>
+<p class="hint">Precios públicos de AWS en us-east-1 consultados el 2026-12-05 (los mismos de <code>costos.mjs</code>); sin discos, registros, NAT ni impuestos.</p>
+<span class="c8c-rot">Cómputo</span>
+<div class="btns" id="c8c-computo" role="group" aria-label="Forma de cómputo">
+  <button type="button" data-v="vm" aria-pressed="true">máquinas virtuales</button>
+  <button type="button" data-v="kubernetes" aria-pressed="false">Kubernetes (EKS)</button>
+  <button type="button" data-v="fargate" aria-pressed="false">contenedores (Fargate)</button>
+  <button type="button" data-v="lambda" aria-pressed="false">funciones (Lambda)</button>
+</div>
+<div class="ctls" style="margin-top:10px">
+  <label class="ctl" id="c8c-c-inst"><span>Tipo de máquina</span><output id="c8c-o-inst">t3.small</output>
+    <select id="c8c-inst" aria-label="Tipo de máquina"><option>t3.small</option><option>t3.medium</option><option>t4g.small</option><option>t4g.medium</option></select></label>
+  <label class="ctl" id="c8c-c-rep"><span>Réplicas siempre encendidas</span><output id="c8c-o-rep">3</output>
+    <input type="range" id="c8c-rep" min="1" max="10" step="1" value="3" aria-label="Réplicas"></label>
+  <label class="ctl c8c-oculto" id="c8c-c-pet"><span>Peticiones al mes (millones)</span><output id="c8c-o-pet">6</output>
+    <input type="range" id="c8c-pet" min="1" max="100" step="1" value="6" aria-label="Millones de peticiones al mes"></label>
+  <label class="ctl"><span>Base de datos</span><output id="c8c-o-db">db.t4g.small</output>
+    <select id="c8c-db" aria-label="Clase de la base de datos"><option>db.t4g.micro</option><option selected>db.t4g.small</option></select></label>
+  <label class="ctl"><span>Objetos guardados (GB)</span><output id="c8c-o-gb">50</output>
+    <input type="range" id="c8c-gb" min="0" max="2000" step="50" value="50" aria-label="GB en S3"></label>
+  <label class="ctl"><span>Salida a Internet (GB al mes)</span><output id="c8c-o-sal">200</output>
+    <input type="range" id="c8c-sal" min="0" max="3000" step="50" value="200" aria-label="GB de salida al mes"></label>
+</div>
+<label class="c8c-check" style="margin-top:8px"><input type="checkbox" id="c8c-maz" checked> Base de datos Multi-AZ (réplica de espera en otra zona)</label>
+<div class="btns" style="margin-top:8px"><button type="button" id="c8c-ref">Volver a la arquitectura de referencia</button></div>
+<div class="c8c-fact"><span class="c8c-rot" style="margin-top:0">Factura mensual estimada (730 horas)</span><div id="c8c-lineas"></div>
+  <div class="c8c-total"><span>Total</span><b id="c8c-total">125,42 USD</b></div></div>
+<span class="c8c-rot">Lo mismo con cada forma de cómputo</span>
+<div class="c8c-comp" id="c8c-comp"></div>
+<div class="readout texto" id="c8c-out" aria-live="polite"></div></div><div class="practica"><div class="practica-title"><span class="tag">En el navegador</span><h3>La misma arquitectura en la calculadora pública de AWS</h3></div><p>Vas a armar una parte de la arquitectura de referencia en la calculadora oficial de AWS, que no pide cuenta, y a compararla con la del capítulo. Abre <code>https://calculator.aws/</code> en el navegador.</p><ol class="steps"><li><span>Toca «Create estimate» y elige la región «US East (N. Virginia)».</span></li><li><span>Agrega «Amazon EC2»: 3 instancias <code>t3.small</code> con Linux, uso constante, modelo de precio <i>On-Demand</i>. Deja el almacenamiento en 0 si te lo permite o anota cuánto suma.</span></li><li><span>Agrega «Amazon RDS for PostgreSQL»: 1 instancia <code>db.t4g.small</code>, <i>Multi-AZ</i>, <i>On-Demand</i>, y anota el costo de la instancia aparte del almacenamiento.</span></li><li><span>Compara cada línea con la de <code>node cap08_la_nube/costos.mjs</code> y busca qué agrega la calculadora pública que la del capítulo no cuenta.</span></li></ol><p><b>Qué observar:</b> las instancias deberían dar cerca de 45,55 USD al mes y la base cerca de 47,45 USD, si AWS no cambió sus precios desde el 5 de diciembre de 2026; si los cambió, la diferencia es la prueba de por qué un precio de la nube siempre se cita con su fecha. La calculadora pública suma cosas que la del capítulo deja fuera a propósito: el disco de cada máquina (EBS), el almacenamiento y las copias de la base, y a veces el monitoreo. Para comparar formas de cómputo no cambian la conclusión; para un presupuesto real, sí cuentan.</p></div><div class="caso"><b>Un caso real</b><p>Un caso que se repite: un equipo levanta una copia de producción para probar una migración, la prueba sale bien y nadie la borra. Tres meses después, alguien de finanzas pregunta por qué la factura de la nube subió un tercio. Faltaron las etiquetas que dijeran de quién era, la alerta de presupuesto que avisara al primer mes y la costumbre de crear los ambientes temporales con código, de modo que borrarlos sea un <code>tofu destroy</code> y no una búsqueda por la consola. Por eso FinOps se apoya tanto en la infraestructura como código: lo que se crea con una receta se puede contar, etiquetar y destruir con la misma receta.</p></div></section>
+<section><h2>Lo que te llevas</h2><div class="prose"><p><b>Diseñar para que falle una pieza y pagar solo por lo que se usa.</b> La nube es alquilar recursos por la red, bajo demanda y medidos, y la responsabilidad se reparte: el proveedor cuida el edificio, el hardware y la virtualización; el cliente, según el servicio, el sistema operativo, la aplicación y siempre los datos y los permisos. Entre la máquina virtual y la función, menos trabajo trae más dependencia del proveedor. Se guarda en bloques, archivos u objetos según quién lee. La red virtual pone el balanceador en subredes públicas, las réplicas y la base en privadas y los grupos de seguridad entre ellas. Cada identidad recibe lo mínimo que usa, con roles y credenciales temporales, y un <code>Deny</code> gana siempre. Repartir réplicas y base en varias zonas sobrevive a la caída de un centro de datos; varias regiones, a la de una región, a un costo mucho mayor. Y la factura (125,42 USD al mes para la arquitectura de referencia, con precios del 5 de diciembre de 2026) se vigila con etiquetas, presupuestos y el costo de cada cambio a la vista, como hace FinOps. El capítulo siguiente enseña a mirar el servicio mientras corre: logs, métricas y trazas.</p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>Con una máquina virtual de EC2, ¿quién parchea el sistema operativo? ¿Y con S3?</summary><p>Con EC2, el cliente: es IaaS y el sistema operativo es suyo. Con S3, el proveedor opera la infraestructura y el sistema operativo; el cliente solo administra sus datos y sus permisos.</p></details><details><summary>¿Qué cobra el plano de control de EKS y por qué pesa tanto con un solo servicio?</summary><p>0,10 USD por hora, unos 73 dólares al mes, haga lo que haga el clúster. Con un servicio pequeño es más de la mitad del cómputo; con muchos servicios se reparte.</p></details><details><summary>¿Cuándo deja Lambda de ser la opción más barata para la API de pedidos?</summary><p>Cuando el tráfico es alto y parejo: con 6 millones de peticiones al mes el cómputo cuesta 7,20 USD, pero con 60 millones la factura total supera a la de tres máquinas encendidas.</p></details><details><summary>¿Por qué las réplicas van en subredes privadas?</summary><p>Porque no tienen ruta desde Internet: solo el balanceador, en la subred pública, recibe tráfico de afuera, y los grupos de seguridad dejan llegar al puerto 8000 solo desde él.</p></details><details><summary>Una política permite <code>s3:*</code> y otra niega <code>s3:DeleteObject</code> sobre el mismo bucket. ¿Se puede borrar?</summary><p>No. Un <code>Deny</code> que coincide gana siempre, aunque otra política lo permita.</p></details><details><summary>¿Por qué perder la zona de la base tumba la API aunque queden réplicas en otra zona?</summary><p>Porque sin réplica de espera en otra zona no hay base a la que conmutar, y la API no puede leer ni guardar pedidos. Con Multi-AZ, RDS promueve la réplica de espera.</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>¿Qué es un vCPU y por qué no siempre equivale a un núcleo físico?<small>Pista: busca «vCPU hyperthreading EC2».</small></li><li>¿Qué diferencia hay entre RTO y RPO, y cuál de los dos mejora una réplica síncrona?<small>Pista: busca «RTO RPO disaster recovery AWS whitepaper».</small></li><li>¿Qué son las zonas locales (<i>Local Zones</i>) y por qué una empresa de Latinoamérica querría usarlas?<small>Pista: busca «AWS Local Zones latency».</small></li><li>¿Cómo funcionan los créditos de CPU de las instancias ampliables y qué pasa cuando se acaban?<small>Pista: busca «burstable performance instances CPU credits unlimited mode».</small></li><li>¿Qué es la soberanía de datos y por qué algunos países exigen que ciertos datos no salgan de su territorio?<small>Pista: busca «soberanía de datos nube regulación».</small></li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="https://csrc.nist.gov/pubs/sp/800/145/final" target="_blank" rel="noopener">The NIST Definition of Cloud Computing (SP 800-145) <small>la definición de 2011, con sus cinco características y sus modelos, en inglés</small></a><a class="vid" href="https://aws.amazon.com/compliance/shared-responsibility-model/" target="_blank" rel="noopener">Shared Responsibility Model <small>la seguridad «de» la nube y «en» la nube, según AWS, en inglés</small></a><a class="vid" href="https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_evaluation-logic.html" target="_blank" rel="noopener">Policy evaluation logic <small>cómo AWS decide cada petición, con todos los tipos de política, en inglés</small></a><a class="vid" href="https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-availability-zones.html" target="_blank" rel="noopener">AWS Availability Zones <small>las zonas de cada región, los AZ ID y su ubicación, en inglés</small></a><a class="vid" href="https://www.finops.org/framework/phases/" target="_blank" rel="noopener">FinOps Phases <small>informar, optimizar y operar, según la FinOps Foundation, en inglés</small></a><a class="vid" href="https://calculator.aws/" target="_blank" rel="noopener">AWS Pricing Calculator <small>la calculadora pública de AWS, sin cuenta</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function(){
+  const raiz=document.querySelector('[id="08-lab-2"]');
+  if(!raiz) return;
+  const $=s=>raiz.querySelector(s);
+  const Z=['us-east-1a','us-east-1b','us-east-1c'], CAP=150, MAX=10;
+  let e={zonas:3,rep:3,dem:300,maz:true}, apagada=null, escalar=false;
+  function desplegar(){
+    const zs=Z.slice(0,e.zonas);
+    const rep=Array.from({length:e.rep},(_,i)=>({n:'pedidos-'+(i+1),z:zs[i%zs.length]}));
+    return {zs,rep,pri:zs[0],esp:e.maz?(zs[1]||null):null};
+  }
+  function evaluar(d){
+    const vivas=d.rep.filter(r=>r.z!==apagada), zv=d.zs.filter(z=>z!==apagada);
+    let base='funciona';
+    if(apagada&&d.pri===apagada) base=d.esp&&d.esp!==apagada?'conmutada':'caida';
+    const nec=Math.ceil(e.dem/CAP);
+    const despues=zv.length?Math.min(MAX,Math.max(vivas.length,nec,e.rep)):0;
+    const n=escalar&&apagada?despues:(apagada?vivas.length:Math.min(MAX,Math.max(e.rep,escalar?nec:e.rep)));
+    const cap=n*CAP;
+    let est;
+    if(!zv.length||n===0||base==='caida') est='caido';
+    else if(cap<e.dem||(base==='conmutada'&&!escalar)) est='degradado';
+    else est='funciona';
+    return {vivas,zv,base,n,cap,est,nuevas:Math.max(0,n-vivas.length)};
+  }
+  function pintar(){
+    raiz.querySelectorAll('#c8z-nz button').forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.n)===e.zonas)));
+    $('#c8z-escalar').setAttribute('aria-pressed',String(escalar));
+    $('#c8z-o-rep').textContent=e.rep; $('#c8z-o-dem').textContent=e.dem;
+    const d=desplegar(), r=evaluar(d);
+    const alb=$('#c8z-alb');
+    if(e.zonas===1){ alb.className='c8z-alb mal'; alb.textContent='Un ALB pide subredes en al menos dos zonas: con una sola, ni siquiera se puede crear'; }
+    else { alb.className='c8z-alb'+(r.zv.length?'':' mal'); alb.textContent='Balanceador (ALB) en '+d.zs.filter(z=>z!==apagada).join(' y ')+(apagada&&d.zs.includes(apagada)?' · dejó de mandar tráfico a '+apagada:''); }
+    // réplicas nuevas del escalado, repartidas por turnos en las zonas vivas
+    const nuevas=[]; for(let i=0;i<r.nuevas;i++) nuevas.push({n:'nueva-'+(i+1),z:r.zv[i%r.zv.length]});
+    let h='';
+    Z.forEach(z=>{
+      const usada=d.zs.includes(z), off=z===apagada;
+      const pods=d.rep.filter(p=>p.z===z).map(p=>'<span class="c8z-pod'+(off?' muerta':'')+'">'+p.n+'</span>').join('')+nuevas.filter(p=>p.z===z).map(p=>'<span class="c8z-pod nueva">'+p.n+'</span>').join('');
+      let db='';
+      if(d.pri===z) db='<span class="c8z-db '+(off?'caida':'pri')+'">base primaria</span>';
+      if(d.esp===z) db='<span class="c8z-db'+(off?' caida':r.base==='conmutada'?' pri':'')+'">'+(r.base==='conmutada'?'base: ahora primaria':'base en espera')+'</span>';
+      h+='<div class="c8z-z'+(off?' apagada':'')+(usada?'':' fuera')+'"><h4>'+z+(off?' · apagada':'')+'</h4><div class="c8z-pods">'+(pods||'<span class="t-m" style="font-size:.72rem">sin réplicas</span>')+'</div>'+db+
+        (usada?'<div class="btns"><button type="button" data-z="'+z+'" aria-pressed="'+off+'">'+(off?'Encender':'Apagar zona')+'</button></div>':'<div style="font-size:.72rem;color:var(--muted);margin-top:6px">no se usa</div>')+'</div>';
+    });
+    $('#c8z-zonas').innerHTML=h;
+    const at=r.est==='caido'?0:Math.min(1,r.cap/e.dem);
+    const barra=$('#c8z-barra'); barra.style.width=(at*100)+'%'; barra.className=at<1?'deg':'';
+    const NOM={funciona:'funciona',degradado:'degradado',caido:'caído'};
+    $('#c8z-est').textContent='La API: '+NOM[r.est]; $('#c8z-cap').textContent=r.n+' réplicas · '+r.cap+' de '+e.dem+' peticiones/s · '+Math.round(at*100)+' % atendido';
+    let t='';
+    if(!apagada) t='Todo encendido: '+r.n+' réplicas en '+d.zs.length+' zona'+(d.zs.length>1?'s':'')+', con '+r.cap+' peticiones/s para una demanda de '+e.dem+'. '+(r.cap<e.dem?'<span class="warn">Ya falta capacidad sin que falle nada: sube las réplicas o deja que el escalado reaccione.</span> ':'')+'Apaga una zona.';
+    else {
+      const perd=d.rep.length-r.vivas.length;
+      t='Se apagó '+apagada+': '+(perd?'se perdieron '+perd+' réplica'+(perd>1?'s':'')+'. ':'no había réplicas ahí. ');
+      if(r.base==='conmutada') t+='La base primaria estaba ahí: RDS promueve la réplica de espera en '+d.esp+', con un corte breve mientras conmuta. ';
+      if(r.base==='caida') t+='<span class="warn">La base primaria estaba ahí y no hay réplica en otra zona: sin datos, la API no atiende aunque queden réplicas.</span> ';
+      if(d.esp===apagada) t+='Se perdió la réplica de espera de la base: la primaria sigue, sin a dónde conmutar. ';
+      if(r.est==='funciona') t+='<span class="ok">La API sigue atendiendo todo.</span> ';
+      if(r.est==='degradado'&&!escalar) t+='Con '+r.cap+' peticiones/s para '+e.dem+', la API queda degradada. Prueba «dejar que el escalado reaccione». ';
+      if(escalar&&r.nuevas) t+='El escalado creó '+r.nuevas+' réplica'+(r.nuevas>1?'s':'')+' en las zonas vivas (tarda lo que tarda en arrancar una réplica). ';
+      if(!r.zv.length) t+='<span class="warn">Todo estaba en esa zona: no hay dónde volver a crear nada.</span> ';
+    }
+    t+=' Diseñar para que falle una pieza es repartir réplicas y datos en al menos dos zonas.';
+    $('#c8z-out').innerHTML=t;
+  }
+  raiz.addEventListener('click',ev=>{
+    const b=ev.target.closest('button'); if(!b) return;
+    if(b.dataset.n){ e.zonas=Number(b.dataset.n); if(apagada&&!Z.slice(0,e.zonas).includes(apagada)) apagada=null; pintar(); return; }
+    if(b.dataset.z){ apagada=apagada===b.dataset.z?null:b.dataset.z; pintar(); return; }
+    if(b.id==='c8z-escalar'){ escalar=!escalar; pintar(); }
+    if(b.id==='c8z-encender'){ apagada=null; pintar(); }
+  });
+  raiz.addEventListener('input',ev=>{
+    if(ev.target.id==='c8z-rep') e.rep=Number(ev.target.value);
+    if(ev.target.id==='c8z-dem') e.dem=Number(ev.target.value);
+    if(ev.target.id==='c8z-maz') e.maz=ev.target.checked;
+    pintar();
+  });
+  raiz.addEventListener('change',ev=>{ if(ev.target.id==='c8z-maz'){ e.maz=ev.target.checked; pintar(); } });
+  pintar();
+})();
+</script>
+<script>
+(function(){
+  const raiz=document.querySelector('[id="08-lab-1"]');
+  if(!raiz) return;
+  const $=s=>raiz.querySelector(s);
+  // Los precios de precios-aws.json (us-east-1, 2026-12-05)
+  const P={H:730,ec2:{'t3.small':0.0208,'t3.medium':0.0416,'t4g.small':0.0168,'t4g.medium':0.0336},eks:0.10,fg:{vcpu:0.04048,gb:0.004445},lam:{pet:0.0000002,gbs:0.0000166667},alb:{h:0.0225,lcu:0.008},rds:{'db.t4g.micro':{u:0.016,m:0.032},'db.t4g.small':{u:0.032,m:0.065}},s3:0.023,sal:{gratis:100,gb:0.09}};
+  const REF={computo:'vm',inst:'t3.small',rep:3,pet:6,db:'db.t4g.small',maz:true,gb:50,sal:200};
+  let a={...REF};
+  const r2=x=>Math.round(x*100)/100;
+  const usd=x=>x.toLocaleString('es',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const n=x=>String(x).replace('.',',');
+  function calcular(x){
+    const L=[], H=P.H;
+    const l=(g,c,d,v)=>L.push({g,c,d,v:r2(v)});
+    if(x.computo==='vm'||x.computo==='kubernetes'){
+      if(x.computo==='kubernetes') l('cómputo','Plano de control (EKS)','1 × '+H+' h × '+n(P.eks),P.eks*H);
+      l('cómputo',(x.computo==='vm'?'Máquinas virtuales':'Nodos')+' (EC2 '+x.inst+')',x.rep+' × '+H+' h × '+n(P.ec2[x.inst]),x.rep*H*P.ec2[x.inst]);
+    } else if(x.computo==='fargate'){
+      const ph=0.5*P.fg.vcpu+1*P.fg.gb;
+      l('cómputo','Contenedores (Fargate)',x.rep+' tareas de 0,5 vCPU y 1 GB × '+H+' h',x.rep*H*ph);
+    } else {
+      const pet=x.pet*1e6, gbs=pet*0.12*0.5;
+      l('cómputo','Lambda: peticiones',x.pet+' millones × 0,20 USD',pet*P.lam.pet);
+      l('cómputo','Lambda: duración',Math.round(gbs).toLocaleString('es')+' GB-s (120 ms, 512 MB)',gbs*P.lam.gbs);
+    }
+    l('red','Balanceador (ALB)',H+' h × '+n(P.alb.h)+' + 1 LCU × '+H+' h × '+n(P.alb.lcu),H*P.alb.h+H*P.alb.lcu);
+    const pdb=x.maz?P.rds[x.db].m:P.rds[x.db].u;
+    l('datos','PostgreSQL (RDS '+x.db+(x.maz?', Multi-AZ)':', una zona)'),H+' h × '+n(pdb),H*pdb);
+    l('datos','Objetos (S3 Standard)',x.gb+' GB × '+n(P.s3),x.gb*P.s3);
+    const cob=Math.max(0,x.sal-P.sal.gratis);
+    l('red','Salida a Internet',x.sal+' GB − 100 sin costo = '+cob+' × '+n(P.sal.gb),cob*P.sal.gb);
+    return {L,total:r2(L.reduce((s,y)=>s+y.v,0))};
+  }
+  const NOMBRE={vm:'máquinas virtuales',kubernetes:'Kubernetes (EKS)',fargate:'Fargate',lambda:'Lambda'};
+  function pintar(){
+    raiz.querySelectorAll('#c8c-computo button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===a.computo)));
+    const conMaq=a.computo==='vm'||a.computo==='kubernetes';
+    $('#c8c-c-inst').classList.toggle('c8c-oculto',!conMaq);
+    $('#c8c-c-rep').classList.toggle('c8c-oculto',a.computo==='lambda');
+    $('#c8c-c-pet').classList.toggle('c8c-oculto',a.computo!=='lambda');
+    $('#c8c-o-inst').textContent=a.inst; $('#c8c-o-rep').textContent=a.rep; $('#c8c-o-pet').textContent=a.pet; $('#c8c-o-db').textContent=a.db; $('#c8c-o-gb').textContent=a.gb; $('#c8c-o-sal').textContent=a.sal;
+    const r=calcular(a), max=Math.max(...r.L.map(x=>x.v),1);
+    $('#c8c-lineas').innerHTML=r.L.map(x=>'<div class="c8c-l"><span>'+x.c+'</span><b>'+usd(x.v)+'</b><div class="c8c-barra'+(x.g==='red'?' red':x.g==='datos'?' datos':'')+'" style="width:'+Math.max(1,x.v/max*100)+'%"></div><small>'+x.d+'</small></div>').join('');
+    $('#c8c-total').textContent=usd(r.total)+' USD';
+    const comp=['vm','kubernetes','fargate','lambda'].map(c=>({c,t:calcular({...a,computo:c}).total}));
+    $('#c8c-comp').innerHTML=comp.map(x=>'<div class="'+(x.c===a.computo?'actual':'')+'">'+NOMBRE[x.c]+'<b>'+usd(x.t)+' USD</b></div>').join('');
+    const mayor=r.L.reduce((m,x)=>x.v>m.v?x:m,r.L[0]);
+    let t='La línea más cara es <b>'+mayor.c+'</b> ('+usd(mayor.v)+' USD, '+Math.round(mayor.v/r.total*100)+' % del total). ';
+    if(a.computo==='kubernetes') t+='El plano de control de EKS cobra 73,00 USD al mes aunque el clúster no haga nada: con un solo servicio pesa mucho; con veinte se reparte. ';
+    if(a.computo==='lambda'){ const vm=calcular({...a,computo:'vm'}).total; t+=r.total<vm?'Con '+a.pet+' millones de peticiones, las funciones salen más baratas que tres máquinas encendidas todo el mes: se paga por uso. ':'<span class="warn">Con '+a.pet+' millones de peticiones, las funciones ya cuestan más que las máquinas: el pago por uso deja de convenir cuando el uso es alto y parejo.</span> '; }
+    if(!a.maz) t+='<span class="warn">Sin Multi-AZ ahorras en la base, pero si se cae su zona la API se queda sin datos (el laboratorio siguiente lo muestra).</span> ';
+    if(a.sal>1000) t+='La salida a Internet crece con cada GB: es el costo que más sorprende en una factura. ';
+    t+='Precios públicos con fecha: revísalos antes de usar estas cifras para algo real.';
+    $('#c8c-out').innerHTML=t;
+  }
+  function leer(){
+    a.inst=$('#c8c-inst').value; a.rep=Number($('#c8c-rep').value); a.pet=Number($('#c8c-pet').value); a.db=$('#c8c-db').value; a.gb=Number($('#c8c-gb').value); a.sal=Number($('#c8c-sal').value); a.maz=$('#c8c-maz').checked;
+    pintar();
+  }
+  function poner(){ $('#c8c-inst').value=a.inst; $('#c8c-rep').value=a.rep; $('#c8c-pet').value=a.pet; $('#c8c-db').value=a.db; $('#c8c-gb').value=a.gb; $('#c8c-sal').value=a.sal; $('#c8c-maz').checked=a.maz; }
+  raiz.addEventListener('input',e=>{ if(e.target.closest('input,select')) leer(); });
+  raiz.addEventListener('change',e=>{ if(e.target.closest('input,select')) leer(); });
+  raiz.addEventListener('click',e=>{
+    const b=e.target.closest('button'); if(!b) return;
+    if(b.dataset.v){ a.computo=b.dataset.v; pintar(); }
+    if(b.id==='c8c-ref'){ a={...REF}; poner(); pintar(); }
+  });
+  poner(); pintar();
+})();
+</script>
+</body>
+</html>

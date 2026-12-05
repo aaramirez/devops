@@ -1,0 +1,621 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cambios en producción · DevOps · DevOps</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="El camino de un cambio desde el commit hasta producción: Git, integración continua, contenedores, Kubernetes, despliegue continuo, infraestructura como código, nube, observabilidad y SRE, con artefactos firmados y verificados en el pipeline.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="cambios-en-produccion">
+<header class="topbar"><a class="brand" href="index.html">Dev<b>Ops</b></a><span class="eyebrow">Curso visual e interactivo · Desarrollo de software</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 11 DE 12</span><h1>Cambios en producción</h1><p class="lede">La versión 1.5.0 del servicio de pedidos pasó el pipeline, tiene su imagen firmada y espera en preproducción. Falta la última puerta: cambiar producción, donde Renata Ortiz hace sus pedidos. Gonzalo Zambrano no la cruza solo: escribe una solicitud de cambio que dice qué cambia, por qué, cuánto riesgo tiene y cómo se vuelve atrás, la hace aprobar, elige una ventana fuera de los congelamientos y deja todo registrado. Este capítulo recorre los ambientes, la solicitud de cambio (RFC), los cambios estándar, normales y de emergencia, el comité de cambios frente a las aprobaciones automáticas, las ventanas y los congelamientos, la ética de los datos y del acceso a producción, y cómo todo esto convive con el despliegue continuo sin volverse un trámite.</p></header>
+<section><h2>Los ambientes: desarrollo, pruebas, preproducción y producción</h2><div class="prose"><p>Es miércoles 2 de diciembre de 2026, a las 16:30. La versión 1.5.0 del servicio de pedidos, la del filtro <code>?canal=web|app</code> que Diego Paz escribió en el <a href="02-git.html">capítulo 2</a>, ya pasó el pipeline del <a href="03-integracion-continua.html">capítulo 3</a>, salió como la imagen firmada <code>registro.tienda.ejemplo.com/plataforma/pedidos:1.5.0</code> y lleva un día en preproducción sin un error. Gonzalo Zambrano, el ingeniero de plataforma que opera el servicio, podría promoverla ahora mismo: el despliegue canario del <a href="06-entrega-continua.html">capítulo 6</a> está listo. No lo hace todavía. Antes de tocar producción, el cambio necesita una solicitud, una aprobación y una ventana. Este capítulo trata de esa última puerta.</p></div><div class="analogia"><b>Imagínalo así</b><p>Los ambientes funcionan como los ensayos de una obra de teatro. Los actores ensayan sus escenas por separado en una sala cualquiera; después, todos juntos en el escenario con ropa de calle; luego viene el ensayo general, con vestuario, luces y la escenografía de verdad, como si hubiera público. Y la función es la única vez que hay público. Nadie estrena una escena nueva directamente en la función.</p></div><div class="prose"><p>Un <b>ambiente</b> (<i>environment</i>) es una copia completa del sistema donde corre el servicio con un propósito: su propia configuración, sus propios datos y su propia gente con acceso. Tienda Ejemplo usa cuatro, con los nombres que aparecen en los archivos del curso:</p><ul><li><b><code>desarrollo</code></b> (<i>development</i>): donde Diego prueba mientras escribe. Cambia muchas veces al día, se rompe sin consecuencias y tiene datos inventados.</li><li><b><code>pruebas</code></b> (<i>testing</i>, a veces QA): donde el servicio se encuentra con los demás (el panel de Olga Montoya, la app de Esteban Arango, los pagos) y corren las pruebas de integración. Datos de prueba, nunca de clientes.</li><li><b><code>preproduccion</code></b> (<i>staging</i>): el ensayo general. La misma imagen que irá a producción, la misma configuración salvo los secretos, el mismo tipo de infraestructura en menor tamaño. Aquí se ensaya también la reversión.</li><li><b><code>produccion</code></b> (<i>production</i>): donde están Renata y los demás clientes. En Kubernetes, el <i>Deployment</i> <code>pedidos</code> del espacio de nombres <code>tienda</code>, con 3 réplicas y escalado automático de 3 a 10.</li></ul><p>La regla que sostiene a los cuatro la vio el <a href="04-contenedores.html">capítulo 4</a>: la imagen se construye una vez y se <b>promueve</b> sin cambios de un ambiente al siguiente. Lo que cambia entre ambientes es lo que está afuera de la imagen: la configuración, los secretos, los datos y el tamaño. Si en preproducción corriera otra imagen o con otra configuración, el ensayo general no ensayaría nada. La metodología <i>The Twelve-Factor App</i> llama a esto <b>paridad entre desarrollo y producción</b> (<i>dev/prod parity</i>) y distingue tres brechas que hay que achicar: de tiempo (el código tarda semanas en llegar), de personal (quien escribe no es quien despliega) y de herramientas (una base de datos en la computadora y otra en producción).</p><p>Los ambientes también separan a la gente: Diego tiene acceso total a <code>desarrollo</code> y casi ninguno a <code>produccion</code>, y solo el pipeline despliega en los cuatro.</p></div><figure class="fig fig-arquitectura" id="11-diagrama-1"><div class="lienzo"><svg viewBox="0 0 900 470" style="min-width:720px" role="img" aria-label="El camino de la 1.5.0 por los ambientes. Cuatro franjas: desarrollo, pruebas, preproducción y producción. La misma imagen pedidos:1.5.0, firmada, se promueve de una a otra sin cambios. Debajo de cada franja, lo que sí cambia: los datos (inventados, de prueba, enmascarados o sintéticos, reales), la configuración y quién tiene acceso (Diego todo; el equipo; plataforma; nadie a mano, solo el pipeline). Entre preproducción y producción, una puerta con tres cerraduras: solicitud de cambio, aprobación y ventana. En producción, el Deployment pedidos del espacio de nombres tienda, con 3 réplicas, y Renata.">
+<defs><marker id="m11d1-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<rect x="20" y="16" width="190" height="400" rx="10" class="caja"/>
+<rect x="232" y="16" width="190" height="400" rx="10" class="c-tra"/>
+<rect x="444" y="16" width="190" height="400" rx="10" class="c-apl"/>
+<rect x="690" y="16" width="190" height="400" rx="10" class="d-sis"/>
+<text x="115" y="42" class="t t-b" text-anchor="middle">desarrollo</text>
+<text x="327" y="42" class="t t-b k-tra" text-anchor="middle">pruebas</text>
+<text x="539" y="42" class="t t-b k-apl" text-anchor="middle">preproducción</text>
+<text x="785" y="42" class="t t-b" text-anchor="middle">producción</text>
+<g class="t t-xs t-mono" text-anchor="middle">
+<rect x="45" y="62" width="140" height="44" rx="6" style="fill:var(--card);stroke:var(--accent);stroke-width:1.5"/><text x="115" y="80">pedidos:1.5.0</text><text x="115" y="96">firmada</text>
+<rect x="257" y="62" width="140" height="44" rx="6" style="fill:var(--card);stroke:var(--accent);stroke-width:1.5"/><text x="327" y="80">pedidos:1.5.0</text><text x="327" y="96">firmada</text>
+<rect x="469" y="62" width="140" height="44" rx="6" style="fill:var(--card);stroke:var(--accent);stroke-width:1.5"/><text x="539" y="80">pedidos:1.5.0</text><text x="539" y="96">firmada</text>
+<rect x="715" y="62" width="140" height="44" rx="6" style="fill:var(--card);stroke:var(--accent);stroke-width:1.5"/><text x="785" y="80">pedidos:1.5.0</text><text x="785" y="96">firmada</text>
+</g>
+<path d="M185 84H253M397 84H465" class="ln" marker-end="url(#m11d1-a)"/>
+<path d="M609 84H711" class="ln" marker-end="url(#m11d1-a)"/>
+<text x="450" y="452" class="t t-s t-b" text-anchor="middle">La misma imagen se promueve sin cambios; lo que cambia está afuera.</text>
+<g class="t t-xs">
+<text x="34" y="186" class="t-b">Datos</text><text x="34" y="204">inventados</text>
+<text x="246" y="186" class="t-b">Datos</text><text x="246" y="204">de prueba</text>
+<text x="458" y="186" class="t-b">Datos</text><text x="458" y="204">sintéticos o enmascarados</text>
+<text x="704" y="186" class="t-b">Datos</text><text x="704" y="204">reales: Renata y los demás</text>
+<text x="34" y="240" class="t-b">Configuración</text><text x="34" y="258">la de Diego, cambia mucho</text>
+<text x="246" y="240" class="t-b">Configuración</text><text x="246" y="258">con los servicios vecinos</text>
+<text x="458" y="240" class="t-b">Configuración</text><text x="458" y="258">igual a producción,</text><text x="458" y="274">salvo los secretos</text>
+<text x="704" y="240" class="t-b">Configuración</text><text x="704" y="258">3 réplicas, escala a 10</text>
+<text x="34" y="310" class="t-b">Acceso</text><text x="34" y="328">Diego: todo</text>
+<text x="246" y="310" class="t-b">Acceso</text><text x="246" y="328">el equipo</text>
+<text x="458" y="310" class="t-b">Acceso</text><text x="458" y="328">plataforma y el pipeline</text>
+<text x="704" y="310" class="t-b">Acceso</text><text x="704" y="328">nadie a mano:</text><text x="704" y="344">solo el pipeline despliega</text>
+</g>
+<rect x="644" y="150" width="36" height="200" rx="6" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<g class="t t-xs t-b" text-anchor="middle" style="fill:var(--warm)"><text x="662" y="190">RFC</text><text x="662" y="250">OK</text><text x="662" y="310">hora</text></g>
+<text x="662" y="372" class="t t-xs t-b" text-anchor="middle" style="fill:var(--warm)">puerta</text>
+<rect x="704" y="364" width="162" height="40" rx="6" style="fill:var(--card);stroke:var(--line)"/>
+<text x="785" y="380" class="t t-xs t-mono" text-anchor="middle">tienda / pedidos ×3</text>
+<text x="785" y="396" class="t t-xs" text-anchor="middle">Renata compra aquí</text>
+</svg></div><figcaption><b>El camino de la 1.5.0 por los ambientes.</b> Cuatro franjas de izquierda a derecha: desarrollo, pruebas, preproducción y producción. Una sola caja con la imagen <code>pedidos:1.5.0</code>, firmada, viaja por las cuatro con flechas de «promover»; la imagen no cambia. Debajo de cada franja, lo que sí cambia: los datos (inventados, de prueba, enmascarados o sintéticos, reales), la configuración y quién tiene acceso (Diego todo; el equipo; plataforma; nadie a mano, solo el pipeline). Entre preproducción y producción, una puerta con tres cerraduras: solicitud de cambio (RFC), aprobación (OK) y la hora de la ventana. Al pie: la misma imagen se promueve sin cambios; lo que cambia está afuera. A la derecha, en producción, el <i>Deployment</i> <code>pedidos</code> en el espacio de nombres <code>tienda</code> con sus réplicas y, al lado, Renata.</figcaption></figure></section>
+<section><h2>La solicitud de cambio (RFC): qué cambia, por qué, el riesgo y cómo se revierte</h2><div class="prose"><p>Una <b>solicitud de cambio</b> (<i>request for change</i>, RFC) es el documento que describe un cambio en producción antes de hacerlo. El nombre viene de ITIL, el marco de buenas prácticas de gestión de servicios de TI más difundido (no son los RFC de la IETF). Sirve para tres personas distintas: para quien aprueba, que necesita entender el cambio sin leer el código; para quien está de guardia esa noche, que necesita saber qué cambió si algo falla; y para quien audita dentro de un año, que necesita saber quién autorizó qué.</p><p>La plantilla de Tienda Ejemplo, <code>cap11_cambios_en_produccion/rfc-plantilla.md</code>, pide pocas cosas, y todas responden una pregunta:</p><ul><li><b>qué cambia</b>, en una o dos frases para alguien que no leyó el código, con el enlace a la pull request;</li><li><b>por qué</b>, el problema que resuelve;</li><li><b>el riesgo y el impacto</b>: a cuántos usuarios toca, si el servicio deja de responder, si cambia el esquema de la base;</li><li><b>cómo se hace</b>: la estrategia de despliegue y si la ejecuta el pipeline o una persona;</li><li><b>cómo se revierte</b>: el plan, si se ensayó y cuántos minutos tarda;</li><li><b>las pruebas y la evidencia</b>: el pipeline, preproducción;</li><li><b>cuándo y a quién se avisa</b>: la ventana con su zona horaria y la lista de equipos que consumen el servicio.</li></ul><p>El campo más importante es el de la reversión. Si no sabes cómo volver atrás, no estás listo para ir adelante. Un plan de reversión real dice qué se hace («volver a la imagen 1.4.0, que sigue corriendo durante el canario»), quién lo decide y con qué señal («si la 1.5.0 da más errores o más latencia que la 1.4.0»), y cuánto tarda. Y no todo se revierte igual: si el cambio modificó el esquema de la base de forma incompatible, volver a la imagen anterior no devuelve los datos a como estaban. Por eso el <a href="06-entrega-continua.html">capítulo 6</a> separa las migraciones en pasos compatibles, expandir y contraer, y por eso una migración incompatible pesa tanto en el riesgo.</p><p>La solicitud de la 1.5.0 es la <b>RFC-2026-0412</b>, en <code>rfc-2026-0412.json</code>:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">{</span>
+<span class="ln">  "id": "RFC-2026-0412",</span>
+<span class="ln">  "titulo": "Desplegar pedidos 1.5.0 (filtro por canal) en producción",</span>
+<span class="ln">  "solicitante": "Diego Paz",</span>
+<span class="ln">  "responsable": "Gonzalo Zambrano",</span>
+<span class="ln">  "tipo": "normal",</span>
+<span class="ln">  "impacto": { "usuarios": "parcial", "caidaEsperada": false, "datos": "ninguno" },</span>
+<span class="ln">  "despliegue": { "estrategia": "canario", "automatizado": true },</span>
+<span class="ln">  "reversion": {</span>
+<span class="ln">    "plan": "Volver a la imagen pedidos:1.4.0, que sigue corriendo...",</span>
+<span class="ln">    "probada": true,</span>
+<span class="ln">    "minutos": 5</span>
+<span class="ln">  },</span>
+<span class="ln">  "pruebas": { "pipeline": true, "preproduccion": true },</span>
+<span class="ln">  "ventana": {</span>
+<span class="ln">    "inicio": "2026-12-03T09:00:00-05:00",</span>
+<span class="ln">    "fin": "2026-12-03T10:00:00-05:00"</span>
+<span class="ln">  }</span>
+<span class="ln">}</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>¿Cuánto riesgo tiene? La idea clásica es que el riesgo combina la <b>probabilidad</b> de que algo salga mal con el <b>impacto</b> si sale mal. Cada organización la aterriza en una <b>matriz de riesgo</b> (<i>risk matrix</i>) con sus propios criterios; la del curso, en <code>riesgo.mjs</code>, es un ejemplo y suma puntos por lo que vuelve peligroso un cambio: tocar a todos los usuarios a la vez (2), dejar el servicio sin responder (2), una migración incompatible (3), una reversión sin ensayar (2) o que tarde más de 30 minutos (1), un despliegue a mano (1) o a todos de una vez (1), saltarse el pipeline o preproducción (2 cada uno) y un fallo reciente del mismo servicio (1). Hasta 2 puntos el riesgo es bajo; de 3 a 5, medio; desde 6, alto. El riesgo baja con lo que ya se probó y con lo que hace fácil volver atrás. La 1.5.0 suma un solo punto: el canario la muestra a una parte de los usuarios.</p></div><figure class="fig fig-esquema" id="11-diagrama-2"><div class="lienzo"><svg viewBox="0 0 900 470" style="min-width:720px" role="img" aria-label="Anatomía de la solicitud de cambio RFC-2026-0412. Arriba, la identificación: número, título, solicitante Diego Paz y responsable Gonzalo Zambrano. A la izquierda, qué y por qué, con la pull request 48. En el centro, el riesgo: usuarios, una parte; caída, no; datos, ninguno; una barra con la aguja en 1 punto, zona verde, bajo. A la derecha, destacado, cómo se revierte: volver a la 1.4.0, probado, 5 minutos. Abajo, la ventana del jueves 3 de diciembre de 09:00 a 10:00 hora de Quito, la evidencia del pipeline y preproducción, y el aviso a Olga y Esteban. Al pie: si no sabes cómo volver atrás, no estás listo para ir adelante.">
+<rect x="20" y="16" width="860" height="56" rx="10" class="d-sis"/>
+<text x="40" y="40" class="t t-b t-mono">RFC-2026-0412</text>
+<text x="40" y="60" class="t t-xs">Desplegar pedidos 1.5.0 (filtro por canal) en producción</text>
+<text x="860" y="40" class="t t-xs" text-anchor="end">solicitante: Diego Paz</text>
+<text x="860" y="60" class="t t-xs" text-anchor="end">responsable: Gonzalo Zambrano · tipo: normal</text>
+<rect x="20" y="88" width="270" height="200" rx="10" class="caja"/>
+<text x="38" y="114" class="t t-s t-b">Qué y por qué</text>
+<text x="38" y="142" class="t t-xs">La lista de pedidos acepta</text>
+<text x="38" y="160" class="t t-xs t-mono">?canal=web|app</text>
+<text x="38" y="188" class="t t-xs">Olga y Esteban necesitan</text>
+<text x="38" y="206" class="t t-xs">ver los pedidos por canal.</text>
+<text x="38" y="240" class="t t-xs t-m">pull request #48</text>
+<text x="38" y="258" class="t t-xs t-m t-mono">1.4.0 → 1.5.0</text>
+<rect x="310" y="88" width="290" height="200" rx="10" class="c-apl"/>
+<text x="328" y="114" class="t t-s t-b k-apl">Riesgo e impacto</text>
+<g class="t t-xs"><text x="328" y="142">usuarios</text><text x="582" y="142" text-anchor="end" class="t-b">una parte (canario) +1</text>
+<text x="328" y="162">caída esperada</text><text x="582" y="162" text-anchor="end" class="t-b">no</text>
+<text x="328" y="182">datos y esquema</text><text x="582" y="182" text-anchor="end" class="t-b">ninguno</text></g>
+<rect x="328" y="206" width="254" height="16" rx="8" style="fill:var(--warm-soft);stroke:var(--line)"/>
+<rect x="328" y="206" width="64" height="16" rx="8" style="fill:var(--good-soft)"/>
+<rect x="388" y="206" width="76" height="16" style="fill:var(--accent-soft)"/>
+<rect x="353" y="200" width="4" height="28" rx="2" style="fill:var(--ink)"/>
+<text x="355" y="248" class="t t-xs t-b" text-anchor="middle" style="fill:var(--good)">1 punto: bajo</text>
+<text x="328" y="274" class="t t-xs t-m">bajo ≤ 2 · medio ≤ 5 · alto ≥ 6</text>
+<rect x="620" y="88" width="260" height="200" rx="10" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:2"/>
+<text x="638" y="114" class="t t-s t-b" style="fill:var(--warm)">Cómo se revierte</text>
+<text x="638" y="142" class="t t-xs">Volver a la imagen</text>
+<text x="638" y="160" class="t t-xs t-mono">pedidos:1.4.0</text>
+<text x="638" y="178" class="t t-xs">que sigue corriendo</text>
+<text x="638" y="196" class="t t-xs">durante el canario.</text>
+<text x="638" y="230" class="t t-xs t-b">ensayada en preproducción</text>
+<text x="638" y="250" class="t t-xs t-b">5 minutos</text>
+<rect x="20" y="304" width="270" height="94" rx="10" class="caja"/>
+<text x="38" y="330" class="t t-s t-b">Ventana</text>
+<text x="38" y="354" class="t t-xs">jueves 3 de diciembre de 2026</text>
+<text x="38" y="372" class="t t-xs">09:00 a 10:00, hora de Quito</text>
+<rect x="310" y="304" width="290" height="94" rx="10" class="c-tra"/>
+<text x="328" y="330" class="t t-s t-b k-tra">Evidencia</text>
+<text x="328" y="354" class="t t-xs">pipeline en verde: pruebas,</text>
+<text x="328" y="372" class="t t-xs">análisis, firma · un día en preproducción</text>
+<rect x="620" y="304" width="260" height="94" rx="10" class="caja"/>
+<text x="638" y="330" class="t t-s t-b">A quién se avisa</text>
+<text x="638" y="354" class="t t-xs">Olga Montoya (panel)</text>
+<text x="638" y="372" class="t t-xs">Esteban Arango (app)</text>
+<rect x="20" y="414" width="860" height="44" rx="22" style="fill:var(--paper);stroke:var(--warm)"/>
+<text x="450" y="441" class="t t-s t-b" text-anchor="middle">Si no sabes cómo volver atrás, no estás listo para ir adelante.</text>
+</svg></div><figcaption><b>Anatomía de la solicitud de cambio RFC-2026-0412.</b> Una ficha grande dividida en bloques de colores. Arriba, la identificación: número, título, solicitante (Diego Paz) y responsable (Gonzalo Zambrano). A la izquierda, «qué» y «por qué», con el enlace a la pull request #48. En el centro, el riesgo: tres perillas (usuarios: parcial; caída: no; datos: ninguno) y una barra de puntos con la aguja en 1, zona verde «bajo». A la derecha, en un recuadro destacado en naranja, «cómo se revierte»: volver a la 1.4.0, probado, 5 minutos. Abajo, la ventana (jueves 3 de diciembre, 09:00 a 10:00, hora de Quito), la evidencia (pipeline y preproducción) y a quién se avisa (Olga y Esteban). Al pie, la frase: si no sabes cómo volver atrás, no estás listo para ir adelante.</figcaption></figure><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>El validador de la solicitud de cambio</h3></div><p>Vas a revisar la RFC de la 1.5.0 y dos solicitudes de ejemplo de la carpeta: una de riesgo alto y una incompleta. Desde la carpeta <code>pedidos-devops</code> (si no la tienes, las tres primeras líneas de la primera práctica del <a href="02-git.html">capítulo 2</a> la descargan):</p><div class="cmds"><div class="cmd-panel" data-so="win mac linux"><div class="cmd-l"><code>node cap11_cambios_en_produccion/riesgo.mjs</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap11_cambios_en_produccion/riesgo.mjs cap11_cambios_en_produccion/rfc-ejemplo-alto-riesgo.json</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap11_cambios_en_produccion/riesgo.mjs cap11_cambios_en_produccion/rfc-ejemplo-incompleta.json</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps"><li><span>En la primera salida, mira cuántos puntos suma la 1.5.0 y qué aprobaciones pide.</span></li><li><span>En la segunda, lee cada factor que sube el riesgo y qué aprobaciones se agregan.</span></li><li><span>En la tercera, busca qué campo falta y por qué la fecha no sirve.</span></li></ol><p><b>Qué observar:</b> la RFC-2026-0412 está completa, suma 1 punto (riesgo bajo) y pide la revisión de la pull request, el pipeline en verde y una aprobación automática por regla; la fecha, jueves 3 de diciembre a las 09:00, cae dentro de la ventana, y el programa termina con «Lista para aprobar.» y código 0. La de riesgo alto (renombrar un campo de la base y de la API en un solo paso, a mano, sin ensayar la reversión) suma 14 puntos y pide además al dueño del servicio, a plataforma y al comité de cambios. La incompleta no tiene plan de reversión y cae en el congelamiento de Black Friday: termina con «No está lista» y código 1, que es lo que un pipeline usaría para detenerse.</p></div><div class="lab" id="11-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Arma una solicitud de cambio: completa cada campo y mira el nivel de riesgo y las aprobaciones que pide</h3></div><p class="hint">Empieza con la RFC-2026-0412 de la 1.5.0. Cambia el impacto, los datos, la estrategia y la reversión, borra un campo obligatorio o mueve la fecha a Black Friday o a la víspera de Navidad, y mira cómo cambian los puntos, el nivel de riesgo, las aprobaciones y el veredicto.</p><style>
+[id="11-lab-1"] .c1a-fila{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+[id="11-lab-1"] .c1a-rot{font:700 .7rem var(--f-display);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+[id="11-lab-1"] .c1a-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px 18px;margin:10px 0}
+[id="11-lab-1"] fieldset{border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:0;min-width:0}
+[id="11-lab-1"] legend{font:700 .72rem var(--f-display);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:0 4px}
+[id="11-lab-1"] fieldset label{display:block;font-size:.86rem;margin:4px 0}
+[id="11-lab-1"] select,[id="11-lab-1"] input[type=text],[id="11-lab-1"] input[type=number],[id="11-lab-1"] input[type=datetime-local]{max-width:100%;box-sizing:border-box;font:500 .84rem var(--f-body);padding:3px 6px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)}
+[id="11-lab-1"] input[type=text]{width:100%}
+[id="11-lab-1"] .c1a-barra{position:relative;height:16px;border-radius:8px;background:linear-gradient(90deg,var(--good-soft) 0 15%,var(--accent-soft) 15% 35%,var(--warm-soft) 35% 100%);border:1px solid var(--line);margin:6px 0 2px}
+[id="11-lab-1"] .c1a-aguja{position:absolute;top:-4px;width:4px;height:22px;border-radius:2px;background:var(--ink);transition:left .25s}
+[id="11-lab-1"] .c1a-esc{display:flex;justify-content:space-between;font:500 .7rem var(--f-mono);color:var(--muted)}
+[id="11-lab-1"] .c1a-res{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px 18px}
+[id="11-lab-1"] .c1a-res ul{margin:4px 0;padding-left:18px;font-size:.86rem}
+[id="11-lab-1"] .c1a-nivel{font:700 1.2rem var(--f-mono)}
+[id="11-lab-1"] .c1a-bajo{color:var(--good)} [id="11-lab-1"] .c1a-medio{color:var(--accent)} [id="11-lab-1"] .c1a-alto{color:var(--warm)}
+[id="11-lab-1"] .readout.texto{display:block;line-height:1.55}
+</style>
+<p class="hint">Las reglas son las de <code>riesgo.mjs</code> y el calendario el de <code>calendario.json</code>: una matriz de riesgo de ejemplo, no la de una norma. La fecha se lee en hora de Quito (-05:00).</p>
+<div class="c1a-fila"><span class="c1a-rot">Solicitudes</span><span class="btns" id="c1a-ej">
+  <button type="button" data-e="r0412" aria-pressed="true">RFC-2026-0412 (la 1.5.0)</button>
+  <button type="button" data-e="r0413" aria-pressed="false">RFC-2026-0413 (riesgo alto)</button>
+  <button type="button" data-e="r0398" aria-pressed="false">RFC-2026-0398 (incompleta)</button>
+  <button type="button" data-e="emer" aria-pressed="false">Una corrección de emergencia</button>
+</span></div>
+<div class="c1a-form" id="c1a-form">
+  <fieldset><legend>Tipo e impacto</legend>
+    <label>Tipo <select data-k="tipo"><option value="estandar">estándar</option><option value="normal">normal</option><option value="emergencia">emergencia</option></select></label>
+    <label>Usuarios <select data-k="usuarios"><option value="ninguno">ninguno</option><option value="parcial">una parte</option><option value="todos">todos a la vez</option></select></label>
+    <label><input type="checkbox" data-k="caida"> el servicio deja de responder</label>
+    <label>Datos <select data-k="datos"><option value="ninguno">no toca el esquema</option><option value="esquema-compatible">esquema, compatible</option><option value="esquema-incompatible">esquema, incompatible</option></select></label>
+    <label><input type="checkbox" data-k="fallos"> un cambio reciente falló</label>
+  </fieldset>
+  <fieldset><legend>Despliegue y pruebas</legend>
+    <label>Estrategia <select data-k="estrategia"><option value="canario">canario</option><option value="azul-verde">azul y verde</option><option value="todo-de-una">todo de una vez</option></select></label>
+    <label><input type="checkbox" data-k="automatizado"> lo ejecuta el pipeline</label>
+    <label><input type="checkbox" data-k="pipeline"> pasó el pipeline completo</label>
+    <label><input type="checkbox" data-k="preproduccion"> se probó en preproducción</label>
+  </fieldset>
+  <fieldset><legend>Reversión</legend>
+    <label>Plan <input type="text" data-k="plan" aria-label="Plan de reversión"></label>
+    <label><input type="checkbox" data-k="probada"> se ensayó</label>
+    <label>Minutos <input type="number" min="0" max="600" data-k="minutos" style="width:5.5em"></label>
+  </fieldset>
+  <fieldset><legend>Cuándo y a quién</legend>
+    <label>Inicio <input type="datetime-local" data-k="inicio"></label>
+    <label>Aviso a <input type="text" data-k="comunicacion" aria-label="A quién se avisa"></label>
+  </fieldset>
+</div>
+<div class="c1a-barra" aria-hidden="true"><div class="c1a-aguja" id="c1a-aguja"></div></div>
+<div class="c1a-esc" aria-hidden="true"><span>0</span><span>bajo ≤ 2</span><span>medio ≤ 5</span><span>alto ≥ 6</span><span>20</span></div>
+<div class="c1a-res">
+  <div><div class="c1a-rot">Riesgo</div><div class="c1a-nivel" id="c1a-nivel" aria-live="polite"></div><ul id="c1a-fac"></ul></div>
+  <div><div class="c1a-rot">Aprobaciones</div><ul id="c1a-apr"></ul></div>
+</div>
+<div class="readout texto" id="c1a-out" aria-live="polite"></div></div></section>
+<section><h2>Cambios estándar, normales y de emergencia</h2><div class="prose"><p>No todos los cambios merecen la misma ceremonia. ITIL distingue tres tipos, y casi todas las herramientas de gestión de cambios del mercado los usan con esos nombres.</p><p>Un <b>cambio estándar</b> (<i>standard change</i>) es de bajo riesgo, se repite seguido y sigue un procedimiento documentado que se aprobó una vez, por adelantado. Cada vez que se hace, no se pide permiso: se registra. En el servicio de pedidos, por ejemplo, renovar el certificado TLS con el procedimiento automatizado, rotar una clave con el gestor de secretos del <a href="05-kubernetes.html">capítulo 5</a> o subir el máximo de réplicas dentro del rango que ya se aprobó. Lo que define a un cambio estándar es el catálogo: si no está en la lista de cambios preaprobados, no es estándar, aunque parezca chico. Y si un cambio que pide ser estándar resulta de riesgo medio, <code>riesgo.mjs</code> lo reclasifica como normal.</p><p>Un <b>cambio normal</b> (<i>normal change</i>) es todo lo demás que se planea: se evalúa, se aprueba según su riesgo y se programa en una ventana. La 1.5.0 es un cambio normal de riesgo bajo.</p><p>Un <b>cambio de emergencia</b> (<i>emergency change</i>) es el que no puede esperar: un incidente en curso, una vulnerabilidad que se está explotando. Imagina que la 1.5.0 hubiera roto la lista de pedidos de la app un viernes a las once de la noche. La corrección, la 1.5.1, no espera al comité del martes ni a la ventana del lunes: la aprueba en minutos una <b>autoridad de cambios de emergencia</b> (<i>emergency change advisory board</i>, ECAB), que en Tienda Ejemplo son el dueño del servicio y quien está de guardia. Pero emergencia no significa sin control: el cambio se registra igual, y después pasa por el comité y por un postmortem como los del <a href="10-sre.html">capítulo 10</a>.</p></div><figure class="fig fig-flujo" id="11-diagrama-3"><div class="lienzo"><svg viewBox="0 0 900 420" style="min-width:720px" role="img" aria-label="Tres tipos de cambio, tres caminos. Primera pregunta: ¿está en el catálogo de cambios preaprobados y es de riesgo bajo? Si sí, cambio estándar: se ejecuta con su procedimiento y se registra, por ejemplo renovar el certificado TLS. Si no, segunda pregunta: ¿hay un incidente en curso o una vulnerabilidad explotada? Si sí, cambio de emergencia: la ECAB aprueba en minutos, se cambia de inmediato y después hay revisión y postmortem, por ejemplo la 1.5.1 un viernes por la noche. Si no, cambio normal: se calcula el riesgo, se consiguen las aprobaciones que pide y se espera la ventana, por ejemplo la 1.5.0. Los tres caminos terminan en la misma caja: todo queda registrado.">
+<defs><marker id="m11d3-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<rect x="20" y="40" width="120" height="50" rx="8" class="caja"/><text x="80" y="62" class="t t-s t-b" text-anchor="middle">Un cambio</text><text x="80" y="78" class="t t-xs t-m" text-anchor="middle">en producción</text>
+<path d="M140 65H168" class="ln" marker-end="url(#m11d3-a)"/>
+<path d="M290 20L410 65L290 110L170 65Z" class="caja"/>
+<text x="290" y="58" class="t t-xs t-b" text-anchor="middle">¿en el catálogo y</text><text x="290" y="74" class="t t-xs t-b" text-anchor="middle">de riesgo bajo?</text>
+<path d="M410 65H486" class="ln" marker-end="url(#m11d3-a)"/><text x="446" y="57" class="t t-xs t-b" text-anchor="middle" style="fill:var(--good)">sí</text>
+<rect x="490" y="22" width="390" height="86" rx="10" class="c-tra"/>
+<text x="508" y="46" class="t t-s t-b k-tra">Estándar: preaprobado</text>
+<text x="508" y="68" class="t t-xs">se ejecuta con su procedimiento y se registra</text>
+<text x="508" y="90" class="t t-xs t-m">ej.: renovar el certificado TLS, rotar una clave</text>
+<path d="M290 110V146" class="ln" marker-end="url(#m11d3-a)"/><text x="302" y="134" class="t t-xs t-b" style="fill:var(--warm)">no</text>
+<path d="M290 150L410 195L290 240L170 195Z" class="caja"/>
+<text x="290" y="188" class="t t-xs t-b" text-anchor="middle">¿incidente en curso o</text><text x="290" y="204" class="t t-xs t-b" text-anchor="middle">vulnerabilidad explotada?</text>
+<path d="M410 195H486" class="ln" marker-end="url(#m11d3-a)"/><text x="446" y="187" class="t t-xs t-b" text-anchor="middle" style="fill:var(--good)">sí</text>
+<rect x="490" y="152" width="390" height="86" rx="10" style="fill:var(--warm-soft);stroke:var(--warm)"/>
+<text x="508" y="176" class="t t-s t-b" style="fill:var(--warm)">Emergencia: no espera</text>
+<text x="508" y="198" class="t t-xs">la ECAB aprueba en minutos; después, comité y postmortem</text>
+<text x="508" y="220" class="t t-xs t-m">ej.: la 1.5.1 un viernes a las 23:00</text>
+<path d="M290 240V276" class="ln" marker-end="url(#m11d3-a)"/><text x="302" y="264" class="t t-xs t-b" style="fill:var(--warm)">no</text>
+<rect x="170" y="280" width="710" height="62" rx="10" class="c-apl"/>
+<text x="188" y="304" class="t t-s t-b k-apl">Normal: según su riesgo</text>
+<text x="188" y="326" class="t t-xs">calcular el riesgo → conseguir las aprobaciones que pide → esperar la ventana · ej.: la 1.5.0</text>
+<path d="M880 65H890V388H684" style="fill:none;stroke:var(--muted);stroke-width:1.5;stroke-dasharray:4 3" marker-end="url(#m11d3-a)"/>
+<path d="M880 195H890" style="fill:none;stroke:var(--muted);stroke-width:1.5;stroke-dasharray:4 3"/>
+<path d="M525 342V364" class="ln" marker-end="url(#m11d3-a)"/>
+<rect x="370" y="368" width="310" height="40" rx="20" style="fill:var(--paper);stroke:var(--accent)"/>
+<text x="525" y="393" class="t t-s t-b" text-anchor="middle">Todo queda registrado</text>
+</svg></div><figcaption><b>Tres tipos de cambio, tres caminos.</b> Un rombo de entrada: «¿está en el catálogo de cambios preaprobados y es de riesgo bajo?». Si sí, el camino del cambio estándar: se ejecuta con su procedimiento y se registra (ejemplo: renovar el certificado TLS). Si no, otro rombo: «¿hay un incidente en curso o una vulnerabilidad explotada?». Si sí, el camino de emergencia: aprobación de la ECAB en minutos, cambio inmediato, registro y revisión posterior con postmortem (ejemplo: la 1.5.1 un viernes por la noche). Si no, el camino normal: calcular el riesgo, conseguir las aprobaciones que pide y esperar la ventana (ejemplo: la 1.5.0). Al pie de los tres caminos, la misma caja: todo queda registrado.</figcaption></figure><div class="prose"><p>La investigación de DORA da un consejo sobre las emergencias que vale para todo el capítulo: hay que hacer el proceso normal tan rápido y confiable que sirva también para las emergencias. Si el proceso normal tarda una semana, la gente empieza a declarar emergencias para saltárselo, y el camino de emergencia, que tiene menos controles, se vuelve el habitual.</p></div></section>
+<section><h2>El comité de cambios y las aprobaciones automáticas</h2><div class="prose"><p>La forma tradicional de aprobar un cambio normal es el <b>comité de cambios</b> (<i>change advisory board</i>, CAB): un grupo de personas de distintas áreas (operación, seguridad, el negocio, los equipos de los servicios vecinos) que se reúne cada semana, revisa las solicitudes y decide. Tiene una razón de ser: alguien que no escribió el cambio mira sus consecuencias, y los equipos se enteran de lo que van a cambiar los demás. Esa razón, la <b>separación de funciones</b> (<i>segregation of duties</i>), que nadie controle un proceso de punta a punta, es lo que piden muchas normas de cumplimiento.</p><p>El problema es el precio. La página de DORA sobre la aprobación de cambios resume lo que encontró el informe <i>State of DevOps</i> de 2019: la aprobación por personas externas al equipo, como un comité o un gerente, tiene un efecto negativo en el desempeño de entrega, y no se encontró evidencia de que un proceso de revisión externo más formal se asociara con una tasa de fallos menor. La explicación que propone es que un proceso pesado frena la entrega, el equipo junta más cambios en cada despliegue, y los despliegues grandes y poco frecuentes son más riesgosos. Lo que recomienda:</p><ol class="steps"><li><span>cumplir la separación de funciones con la <b>revisión entre pares</b> (<i>peer review</i>), con los comentarios y las aprobaciones registrados en la plataforma de desarrollo, como la pull request del <a href="02-git.html">capítulo 2</a>;</span></li><li><span>detectar y corregir los cambios malos temprano con pruebas continuas, integración continua y buena observabilidad;</span></li><li><span>reservar al comité para lo que sí le toca: coordinar entre equipos, ayudar a mejorar el proceso y decidir lo que necesita una firma del negocio.</span></li></ol><p>La <b>aprobación automática</b> (<i>automated approval</i>) es la consecuencia práctica. Para un cambio normal de riesgo bajo, la autoridad que aprueba es una regla, no una reunión: si la pull request tiene la aprobación de otra persona, el pipeline está en verde (pruebas, análisis, firma y SBOM del <a href="06-entrega-continua.html">capítulo 6</a>) y la solicitud calcula riesgo bajo, el cambio queda aprobado y el registro guarda las tres evidencias. Las plataformas lo traen hecho: en GitHub Actions, un ambiente de despliegue puede exigir <b>revisores requeridos</b> (<i>required reviewers</i>), hasta seis personas o equipos de los que basta que uno apruebe, con la opción de impedir que apruebe quien disparó el despliegue y un <b>temporizador de espera</b> (<i>wait timer</i>) antes de seguir; GitLab tiene ambientes protegidos y aprobaciones de despliegue. En Tienda Ejemplo, el ambiente <code>produccion</code> pide la aprobación de alguien de plataforma solo cuando el riesgo es medio o alto, y el comité ve los de riesgo alto.</p></div><figure class="fig fig-flujo" id="11-diagrama-4"><div class="lienzo"><svg viewBox="0 0 900 440" style="min-width:720px" role="img" aria-label="Quién aprueba según el riesgo. La solicitud calculada por el pipeline entra a un repartidor con tres salidas. Riesgo bajo, como la 1.5.0 con 1 punto: pull request aprobada por otra persona, pipeline en verde y aprobación automática por regla; espera de minutos. Riesgo medio: además, el dueño del servicio y plataforma aprueban en el ambiente protegido; espera de horas. Riesgo alto, como el ejemplo de 14 puntos: además, el comité de cambios del martes; espera de días. Debajo, común a los tres: la evidencia queda registrada sola, quién escribió, quién aprobó, qué pruebas y qué imagen. Arriba, la idea de DORA: revisión entre pares y automatización, no un comité externo para todo.">
+<defs><marker id="m11d4-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<rect x="20" y="12" width="860" height="38" rx="19" style="fill:var(--paper);stroke:var(--accent)"/>
+<text x="450" y="36" class="t t-xs t-b" text-anchor="middle">DORA: revisión entre pares y automatización, y el comité solo para lo que necesita una firma del negocio</text>
+<rect x="20" y="160" width="130" height="80" rx="8" class="d-sis"/>
+<text x="85" y="186" class="t t-s t-b" text-anchor="middle">Solicitud</text><text x="85" y="204" class="t t-xs" text-anchor="middle">armada y calculada</text><text x="85" y="220" class="t t-xs" text-anchor="middle">por el pipeline</text>
+<path d="M150 200H186" class="ln" marker-end="url(#m11d4-a)"/>
+<circle cx="214" cy="200" r="24" class="caja"/><text x="214" y="204" class="t t-xs t-b" text-anchor="middle">riesgo</text>
+<path d="M232 184L262 108H276M238 200H276M232 216L262 292H276" style="fill:none;stroke:var(--muted);stroke-width:1.5"/>
+<path d="M270 108H280M270 200H280M270 292H280" class="ln" marker-end="url(#m11d4-a)"/>
+<rect x="284" y="66" width="596" height="84" rx="10" class="c-tra"/>
+<text x="302" y="90" class="t t-s t-b k-tra">Bajo · la 1.5.0, 1 punto</text>
+<text x="302" y="112" class="t t-xs">✓ pull request aprobada por otra persona   ✓ pipeline en verde</text>
+<text x="302" y="134" class="t t-xs">✓ aprobación automática por regla</text>
+<text x="862" y="90" class="t t-xs t-b" text-anchor="end">minutos</text>
+<rect x="284" y="158" width="596" height="84" rx="10" class="c-apl"/>
+<text x="302" y="182" class="t t-s t-b k-apl">Medio · 3 a 5 puntos</text>
+<text x="302" y="204" class="t t-xs">lo mismo, más: el dueño del servicio y plataforma</text>
+<text x="302" y="226" class="t t-xs">aprueban en el ambiente protegido produccion</text>
+<text x="862" y="182" class="t t-xs t-b" text-anchor="end">horas</text>
+<rect x="284" y="250" width="596" height="84" rx="10" style="fill:var(--warm-soft);stroke:var(--warm)"/>
+<text x="302" y="274" class="t t-s t-b" style="fill:var(--warm)">Alto · el ejemplo de 14 puntos</text>
+<text x="302" y="296" class="t t-xs">lo mismo, más: el comité de cambios (CAB) del martes 15:00</text>
+<text x="302" y="318" class="t t-xs">mira la coordinación entre equipos y el negocio</text>
+<text x="862" y="274" class="t t-xs t-b" text-anchor="end">días</text>
+<rect x="20" y="356" width="860" height="70" rx="10" style="fill:var(--paper);stroke:var(--line)"/>
+<text x="450" y="384" class="t t-s t-b" text-anchor="middle">En los tres: la evidencia queda registrada sola</text>
+<text x="450" y="406" class="t t-xs t-m" text-anchor="middle">quién escribió · quién aprobó · qué pruebas pasaron · qué imagen quedó corriendo</text>
+</svg></div><figcaption><b>Quién aprueba según el riesgo.</b> De izquierda a derecha, la solicitud calculada por el pipeline entra a un repartidor con tres salidas. Riesgo bajo (como la 1.5.0, 1 punto): dos casillas marcadas (pull request aprobada por otra persona, pipeline en verde) y la aprobación automática por regla; tiempo de espera: minutos. Riesgo medio: además, el dueño del servicio y plataforma aprueban en el ambiente protegido; tiempo: horas. Riesgo alto (como el ejemplo de 14 puntos): además, el comité de cambios del martes; tiempo: días. Debajo, una franja gris común a los tres: evidencia registrada sola (quién escribió, quién aprobó, qué pruebas, qué imagen). Arriba, la cita resumida de DORA: la revisión entre pares y la automatización, no un comité externo para todo.</figcaption></figure></section>
+<section><h2>Ventanas de cambio y congelamientos</h2><div class="prose"><p>Aunque el cambio esté aprobado, no se hace a cualquier hora. Una <b>ventana de cambio</b> (<i>change window</i>) es el horario en que se permite cambiar producción. Un <b>congelamiento</b> (<i>change freeze</i>) es un período en que no se permite, salvo emergencias.</p><p>Las ventanas responden a una pregunta: ¿cuándo es más barato que algo salga mal? Durante años, la respuesta tradicional fue la madrugada, con pocos usuarios conectados. Para un servicio que se despliega con canario y se revierte en minutos, la respuesta suele ser la contraria: en horario laboral, cuando el equipo está despierto, los servicios vecinos tienen a su gente disponible y un problema se ve enseguida. Tienda Ejemplo eligió de lunes a jueves de 09:00 a 16:00 y los viernes de 09:00 a 12:00, hora de Quito. Nadie empieza un cambio un viernes por la tarde: si algo sale mal, tiene que haber quién lo atienda.</p><p>Los congelamientos responden a otra: ¿cuándo cuesta demasiado un error? Para una tienda en línea, en las semanas de más ventas. Black Friday fue el viernes 27 de noviembre de 2026 y Cyber Monday el lunes 30; el calendario de Tienda Ejemplo congela producción del lunes 23 de noviembre al martes 1 de diciembre, los dos días incluidos. El segundo congelamiento va del viernes 18 de diciembre de 2026 al domingo 3 de enero de 2027: Navidad, mucha venta y medio equipo de vacaciones. Lo que se congela es producción, no el código: Diego hizo su commit de la 1.5.0 el 1 de diciembre, en pleno congelamiento, y estuvo bien; lo que no podía era desplegarlo. La página de DORA sobre el desarrollo en el tronco desaconseja los congelamientos de código, en los que nadie puede integrar; un congelamiento de los despliegues en una semana crítica es otra cosa, y es una decisión del negocio.</p></div><figure class="fig fig-esquema" id="11-diagrama-5"><div class="lienzo"><svg viewBox="0 0 900 510" style="min-width:720px" role="img" aria-label="El calendario de cambios de noviembre de 2026 a enero de 2027. Una cuadrícula de semanas, de lunes a domingo. Las ventanas son bloques verdes de lunes a jueves, de 09:00 a 16:00, y un bloque más corto los viernes, de 09:00 a 12:00; sábados y domingos, vacíos. Dos zonas rayadas en naranja: Black Friday y Cyber Monday, del 23 de noviembre al 1 de diciembre, y Fin de año, del 18 de diciembre al 3 de enero. Marcas: el commit de Diego el martes 1 de diciembre, dentro del congelamiento, porque el código no se congela; la solicitud el miércoles 2 a las 16:30; y el despliegue de la 1.5.0 el jueves 3 a las 09:00. Las emergencias pasan siempre.">
+<defs><pattern id="m11d5-r" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="10" height="10" style="fill:var(--warm-soft)"/><path d="M0 0V10" style="stroke:var(--warm);stroke-width:3;opacity:.45"/></pattern></defs>
+<text x="165.0" y="58" class="t t-xs t-b" text-anchor="middle">lun</text>
+<text x="255.0" y="58" class="t t-xs t-b" text-anchor="middle">mar</text>
+<text x="345.0" y="58" class="t t-xs t-b" text-anchor="middle">mié</text>
+<text x="435.0" y="58" class="t t-xs t-b" text-anchor="middle">jue</text>
+<text x="525.0" y="58" class="t t-xs t-b" text-anchor="middle">vie</text>
+<text x="615.0" y="58" class="t t-xs t-b" text-anchor="middle">sáb</text>
+<text x="705.0" y="58" class="t t-xs t-b" text-anchor="middle">dom</text>
+<text x="20" y="58" class="t t-xs t-b">semana</text>
+<text x="20" y="95" class="t t-xs t-m">16 nov</text>
+<rect x="122" y="72" width="86" height="36" rx="4" style="fill:var(--good-soft);stroke:var(--good)"/>
+<text x="202" y="86" class="t t-xs t-m" text-anchor="end">16</text>
+<rect x="212" y="72" width="86" height="36" rx="4" style="fill:var(--good-soft);stroke:var(--good)"/>
+<text x="292" y="86" class="t t-xs t-m" text-anchor="end">17</text>
+<rect x="302" y="72" width="86" height="36" rx="4" style="fill:var(--good-soft);stroke:var(--good)"/>
+<text x="382" y="86" class="t t-xs t-m" text-anchor="end">18</text>
+<rect x="392" y="72" width="86" height="36" rx="4" style="fill:var(--good-soft);stroke:var(--good)"/>
+<text x="472" y="86" class="t t-xs t-m" text-anchor="end">19</text>
+<rect x="482" y="72" width="86" height="36" rx="4" style="fill:var(--card);stroke:var(--line)"/>
+<rect x="482" y="72" width="37" height="36" rx="4" style="fill:var(--good-soft);stroke:var(--good)"/>
+<text x="562" y="86" class="t t-xs t-m" text-anchor="end">20</text>
+<rect x="572" y="72" width="86" height="36" rx="4" style="fill:var(--card);stroke:var(--line)"/>
+<text x="652" y="86" class="t t-xs t-m" text-anchor="end">21</text>
+<rect x="662" y="72" width="86" height="36" rx="4" style="fill:var(--card);stroke:var(--line)"/>
+<text x="742" y="86" class="t t-xs t-m" text-anchor="end">22</text>
+<text x="20" y="135" class="t t-xs t-m">23 nov</text>
+<rect x="122" y="112" width="86" height="36" rx="4" style="fill:url(#m11d5-r);stroke:var(--warm)"/>
+<text x="202" y="126" class="t t-xs t-m" text-anchor="end">23</text>
+<rect x="212" y="112" width="86" height="36" rx="4" style="fill:url(#m11d5-r);stroke:var(--warm)"/>
+<text x="292" y="126" class="t t-xs t-m" text-anchor="end">24</text>
+<rect x="302" y="112" width="86" height="36" rx="4" style="fill:url(#m11d5-r);stroke:var(--warm)"/>
+<text x="382" y="126" class="t t-xs t-m" text-anchor="end">25</text>
+<rect x="392" y="112" width="86" height="36" rx="4" style="fill:url(#m11d5-r);stroke:var(--warm)"/>
+<text x="472" y="126" class="t t-xs t-m" text-anchor="end">26</text>
+<rect x="482" y="112" width="86" height="36" rx="4" style="fill:url(#m11d5-r);stroke:var(--warm)"/>
+<text x="562" y="126" class="t t-xs t-m" text-anchor="end">27</text>
+<rect x="572" y="112" width="86" height="36" rx="4" style="fill:url(#m11d5-r);stroke:var(--warm)"/>
+<text x="652" y="126" class="t t-xs t-m" text-anchor="end">28</text>
+<rect x="662" y="112" width="86" height="36" rx="4" style="fill:url(#m11d5-r);stroke:var(--warm)"/>
+<text x="742" y="126" class="t t-xs t-m" text-anchor="end">29</text>
+<text x="20" y="175" class="t t-xs t-m">30 nov</text>
+<rect x="122" y="152" width="86" height="36" rx="4" style="fill:url(#m11d5-r);stroke:var(--warm)"/>
+<text x="202" y="166" class="t t-xs t-m" text-anchor="end">30</text>
+<rect x="212" y="152" width="86" height="36" rx="4" style="fill:url(#m11d5-r);stroke:var(--warm)"/>
+<text x="292" y="166" class="t t-xs t-m" text-anchor="end">1</text>
+<rect x="302" y="152" width="86" height="36" rx="4" style="fill:var(--good-soft);stroke:var(--good)"/>
+<text x="382" y="166" class="t t-xs t-m" text-anchor="end">2</text>
+<rect x="392" y="152" width="86" height="36" rx="4" style="fill:var(--good-soft);stroke:var(--good)"/>
+<text x="472" y="166" class="t t-xs t-m" text-anchor="end">3</text>
+<rect x="482" y="152" width="86" height="36" rx="4" style="fill:var(--card);stroke:var(--line)"/>
+<rect x="482" y="152" width="37" height="36" rx="4" style="fill:var(--good-soft);stroke:var(--good)"/>
+<text x="562" y="166" class="t t-xs t-m" text-anchor="end">4</text>
+<rect x="572" y="152" width="86" height="36" rx="4" style="fill:var(--card);stroke:var(--line)"/>
+<text x="652" y="166" class="t t-xs t-m" text-anchor="end">5</text>
+<rect x="662" y="152" width="86" height="36" rx="4" style="fill:var(--card);stroke:var(--line)"/>
+<text x="742" y="166" class="t t-xs t-m" text-anchor="end">6</text>
+<text x="20" y="215" class="t t-xs t-m">7 dic</text>
+<rect x="122" y="192" width="86" height="36" rx="4" style="fill:var(--good-soft);stroke:var(--good)"/>
+<text x="202" y="206" class="t t-xs t-m" text-anchor="end">7</text>
+<rect x="212" y="192" width="86" height="36" rx="4" style="fill:var(--good-soft);stroke:var(--good)"/>
+<text x="292" y="206" class="t t-xs t-m" text-anchor="end">8</text>
+<rect x="302" y="192" width="86" height="36" rx="4" style="fill:var(--good-soft);stroke:var(--good)"/>
+<text x="382" y="206" class="t t-xs t-m" text-anchor="end">9</text>
+<rect x="392" y="192" width="86" height="36" rx="4" style="fill:var(--good-soft);stroke:var(--good)"/>
+<text x="472" y="206" class="t t-xs t-m" text-anchor="end">10</text>
+<rect x="482" y="192" width="86" height="36" rx="4" style="fill:var(--card);stroke:var(--line)"/>
+<rect x="482" y="192" width="37" height="36" rx="4" style="fill:var(--good-soft);stroke:var(--good)"/>
+<text x="562" y="206" class="t t-xs t-m" text-anchor="end">11</text>
+<rect x="572" y="192" width="86" height="36" rx="4" style="fill:var(--card);stroke:var(--line)"/>
+<text x="652" y="206" class="t t-xs t-m" text-anchor="end">12</text>
+<rect x="662" y="192" width="86" height="36" rx="4" style="fill:var(--card);stroke:var(--line)"/>
+<text x="742" y="206" class="t t-xs t-m" text-anchor="end">13</text>
+<text x="20" y="255" class="t t-xs t-m">14 dic</text>
+<rect x="122" y="232" width="86" height="36" rx="4" style="fill:var(--good-soft);stroke:var(--good)"/>
+<text x="202" y="246" class="t t-xs t-m" text-anchor="end">14</text>
+<rect x="212" y="232" width="86" height="36" rx="4" style="fill:var(--good-soft);stroke:var(--good)"/>
+<text x="292" y="246" class="t t-xs t-m" text-anchor="end">15</text>
+<rect x="302" y="232" width="86" height="36" rx="4" style="fill:var(--good-soft);stroke:var(--good)"/>
+<text x="382" y="246" class="t t-xs t-m" text-anchor="end">16</text>
+<rect x="392" y="232" width="86" height="36" rx="4" style="fill:var(--good-soft);stroke:var(--good)"/>
+<text x="472" y="246" class="t t-xs t-m" text-anchor="end">17</text>
+<rect x="482" y="232" width="86" height="36" rx="4" style="fill:url(#m11d5-r);stroke:var(--warm)"/>
+<text x="562" y="246" class="t t-xs t-m" text-anchor="end">18</text>
+<rect x="572" y="232" width="86" height="36" rx="4" style="fill:url(#m11d5-r);stroke:var(--warm)"/>
+<text x="652" y="246" class="t t-xs t-m" text-anchor="end">19</text>
+<rect x="662" y="232" width="86" height="36" rx="4" style="fill:url(#m11d5-r);stroke:var(--warm)"/>
+<text x="742" y="246" class="t t-xs t-m" text-anchor="end">20</text>
+<text x="20" y="295" class="t t-xs t-m">21 dic</text>
+<rect x="122" y="272" width="86" height="36" rx="4" style="fill:url(#m11d5-r);stroke:var(--warm)"/>
+<text x="202" y="286" class="t t-xs t-m" text-anchor="end">21</text>
+<rect x="212" y="272" width="86" height="36" rx="4" style="fill:url(#m11d5-r);stroke:var(--warm)"/>
+<text x="292" y="286" class="t t-xs t-m" text-anchor="end">22</text>
+<rect x="302" y="272" width="86" height="36" rx="4" style="fill:url(#m11d5-r);stroke:var(--warm)"/>
+<text x="382" y="286" class="t t-xs t-m" text-anchor="end">23</text>
+<rect x="392" y="272" width="86" height="36" rx="4" style="fill:url(#m11d5-r);stroke:var(--warm)"/>
+<text x="472" y="286" class="t t-xs t-m" text-anchor="end">24</text>
+<rect x="482" y="272" width="86" height="36" rx="4" style="fill:url(#m11d5-r);stroke:var(--warm)"/>
+<text x="562" y="286" class="t t-xs t-m" text-anchor="end">25</text>
+<rect x="572" y="272" width="86" height="36" rx="4" style="fill:url(#m11d5-r);stroke:var(--warm)"/>
+<text x="652" y="286" class="t t-xs t-m" text-anchor="end">26</text>
+<rect x="662" y="272" width="86" height="36" rx="4" style="fill:url(#m11d5-r);stroke:var(--warm)"/>
+<text x="742" y="286" class="t t-xs t-m" text-anchor="end">27</text>
+<text x="20" y="335" class="t t-xs t-m">28 dic</text>
+<rect x="122" y="312" width="86" height="36" rx="4" style="fill:url(#m11d5-r);stroke:var(--warm)"/>
+<text x="202" y="326" class="t t-xs t-m" text-anchor="end">28</text>
+<rect x="212" y="312" width="86" height="36" rx="4" style="fill:url(#m11d5-r);stroke:var(--warm)"/>
+<text x="292" y="326" class="t t-xs t-m" text-anchor="end">29</text>
+<rect x="302" y="312" width="86" height="36" rx="4" style="fill:url(#m11d5-r);stroke:var(--warm)"/>
+<text x="382" y="326" class="t t-xs t-m" text-anchor="end">30</text>
+<rect x="392" y="312" width="86" height="36" rx="4" style="fill:url(#m11d5-r);stroke:var(--warm)"/>
+<text x="472" y="326" class="t t-xs t-m" text-anchor="end">31</text>
+<rect x="482" y="312" width="86" height="36" rx="4" style="fill:url(#m11d5-r);stroke:var(--warm)"/>
+<text x="562" y="326" class="t t-xs t-m" text-anchor="end">1</text>
+<rect x="572" y="312" width="86" height="36" rx="4" style="fill:url(#m11d5-r);stroke:var(--warm)"/>
+<text x="652" y="326" class="t t-xs t-m" text-anchor="end">2</text>
+<rect x="662" y="312" width="86" height="36" rx="4" style="fill:url(#m11d5-r);stroke:var(--warm)"/>
+<text x="742" y="326" class="t t-xs t-m" text-anchor="end">3</text>
+<text x="20" y="375" class="t t-xs t-m">4 ene</text>
+<rect x="122" y="352" width="86" height="36" rx="4" style="fill:var(--good-soft);stroke:var(--good)"/>
+<text x="202" y="366" class="t t-xs t-m" text-anchor="end">4</text>
+<rect x="212" y="352" width="86" height="36" rx="4" style="fill:var(--good-soft);stroke:var(--good)"/>
+<text x="292" y="366" class="t t-xs t-m" text-anchor="end">5</text>
+<rect x="302" y="352" width="86" height="36" rx="4" style="fill:var(--good-soft);stroke:var(--good)"/>
+<text x="382" y="366" class="t t-xs t-m" text-anchor="end">6</text>
+<rect x="392" y="352" width="86" height="36" rx="4" style="fill:var(--good-soft);stroke:var(--good)"/>
+<text x="472" y="366" class="t t-xs t-m" text-anchor="end">7</text>
+<rect x="482" y="352" width="86" height="36" rx="4" style="fill:var(--card);stroke:var(--line)"/>
+<rect x="482" y="352" width="37" height="36" rx="4" style="fill:var(--good-soft);stroke:var(--good)"/>
+<text x="562" y="366" class="t t-xs t-m" text-anchor="end">8</text>
+<rect x="572" y="352" width="86" height="36" rx="4" style="fill:var(--card);stroke:var(--line)"/>
+<text x="652" y="366" class="t t-xs t-m" text-anchor="end">9</text>
+<rect x="662" y="352" width="86" height="36" rx="4" style="fill:var(--card);stroke:var(--line)"/>
+<text x="742" y="366" class="t t-xs t-m" text-anchor="end">10</text>
+<rect x="216" y="170" width="78" height="16" rx="8" style="fill:var(--card);stroke:var(--muted);stroke-width:1.5"/><text x="255.0" y="182" class="t t-xs t-b" text-anchor="middle" style="fill:var(--muted)">commit</text>
+<rect x="306" y="170" width="78" height="16" rx="8" style="fill:var(--card);stroke:var(--accent);stroke-width:1.5"/><text x="345.0" y="182" class="t t-xs t-b" text-anchor="middle" style="fill:var(--accent)">RFC 16:30</text>
+<rect x="396" y="170" width="78" height="16" rx="8" style="fill:var(--card);stroke:var(--accent);stroke-width:1.5"/><text x="435.0" y="182" class="t t-xs t-b" text-anchor="middle" style="fill:var(--accent)">1.5.0 09:00</text>
+<text x="762" y="135" class="t t-xs t-b" style="fill:var(--warm)">Black Friday</text><text x="762" y="150" class="t t-xs t-b" style="fill:var(--warm)">y Cyber Monday</text>
+<text x="762" y="295" class="t t-xs t-b" style="fill:var(--warm)">Fin de año</text><text x="762" y="310" class="t t-xs" style="fill:var(--warm)">18 dic a 3 ene</text>
+<rect x="20" y="406" width="30" height="18" rx="4" style="fill:var(--good-soft);stroke:var(--good)"/><text x="58" y="420" class="t t-xs">ventana: lun a jue 09:00 a 16:00 · vie 09:00 a 12:00 (hora de Quito)</text>
+<rect x="520" y="406" width="30" height="18" rx="4" style="fill:url(#m11d5-r);stroke:var(--warm)"/><text x="558" y="420" class="t t-xs">congelamiento de producción</text>
+<text x="20" y="454" class="t t-xs">El 1 de diciembre Diego pudo hacer su commit: se congela producción, no el código.</text>
+<text x="20" y="478" class="t t-xs t-b" style="fill:var(--warm)">Las emergencias pasan siempre, con la aprobación de emergencia.</text>
+</svg></div><figcaption><b>El calendario de cambios de noviembre de 2026 a enero de 2027.</b> Una franja de semanas, de lunes a domingo. Las ventanas aparecen como bloques verdes de lunes a jueves (09:00 a 16:00) y un bloque más corto los viernes (09:00 a 12:00); sábados y domingos, vacíos. Dos zonas rayadas en naranja: «Black Friday y Cyber Monday», del 23 de noviembre al 1 de diciembre, y «Fin de año», del 18 de diciembre al 3 de enero. Sobre las fechas, marcas: el commit de Diego el martes 1 (dentro del congelamiento: el código no se congela), la RFC el miércoles 2 a las 16:30 y el despliegue de la 1.5.0 el jueves 3 a las 09:00. Al pie: las emergencias pasan siempre.</figcaption></figure><div class="prose"><p>El calendario de Tienda Ejemplo no vive en una planilla que alguien consulta: vive en <code>calendario.json</code>, versionado junto al servicio, y el pipeline lo lee antes de promover. <code>calendario.mjs</code> dice si una fecha sirve y, si no, cuándo es la siguiente ventana; <code>proceso.mjs</code> usa el mismo calendario para comparar cuándo llega a producción la 1.5.0 por dos caminos distintos, el del comité semanal y el de la aprobación automática.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>El calendario de cambios y el mismo cambio por dos caminos</h3></div><p>Vas a consultar el calendario con tres fechas y a comparar los dos caminos de la 1.5.0. Desde la carpeta <code>pedidos-devops</code>:</p><div class="cmds"><div class="cmd-panel" data-so="win mac linux"><div class="cmd-l"><code>node cap11_cambios_en_produccion/calendario.mjs</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap11_cambios_en_produccion/calendario.mjs 2026-11-27T10:00:00-05:00</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap11_cambios_en_produccion/calendario.mjs 2026-12-17T16:30:00-05:00</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap11_cambios_en_produccion/calendario.mjs 2026-12-24T03:00:00-05:00 emergencia</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap11_cambios_en_produccion/proceso.mjs</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps"><li><span>La primera línea muestra las ventanas y los congelamientos.</span></li><li><span>En la segunda y la tercera, mira el motivo del rechazo y la siguiente ventana que propone.</span></li><li><span>En la última, compara dónde se va el tiempo en cada camino: trabajo o espera.</span></li></ol><p><b>Qué observar:</b> Black Friday cae en el congelamiento y la siguiente ventana es el miércoles 2 de diciembre a las 09:00. El jueves 17 a las 16:30 ya pasó la ventana del día, el viernes 18 empieza el congelamiento de fin de año y la siguiente es el lunes 4 de enero de 2027 a las 09:00. La emergencia del 24 de diciembre a las 03:00 se permite, con la aprobación de emergencia. Con la solicitud lista el miércoles 2 a las 16:30, el proceso manual con comité del martes llega a producción el miércoles 9 a las 10:30 (6 d 18 h, de las que solo 3 h 30 min son trabajo) y el pipeline con aprobación automática el jueves 3 a las 09:30 (17 h, casi todas esperando la ventana de la mañana). Las duraciones de cada paso son de ejemplo; las esperas salen del calendario.</p></div></section>
+<section><h2>Ética de los entornos: datos de producción fuera de producción, acceso mínimo y acceso de emergencia</h2><div class="prose"><p>Los ambientes que no son producción tienen una tentación: usar los datos de producción. Para reproducir un error de Renata, nada parece más fácil que copiar la base entera a <code>pruebas</code>. Es una mala idea por tres razones.</p><p>La primera es la <b>privacidad</b>. Los datos de los clientes (nombres, correos, direcciones, lo que compraron) son datos personales, y las leyes de protección de datos de la región, como la Ley Orgánica de Protección de Datos Personales de Ecuador, de 2021, limitan para qué se usan. Los clientes de Tienda Ejemplo dieron sus datos para comprar, no para que un equipo pruebe un filtro. La segunda es la <b>seguridad</b>: un ambiente de pruebas tiene más gente con acceso, menos vigilancia y más herramientas sueltas, y por eso es por donde se escapan los datos. La tercera son los <b>efectos reales</b>: una copia de producción trae correos, teléfonos y direcciones de webhooks de verdad, y una prueba puede terminar mandándole un correo a Renata. GitLab lo documenta en el postmortem de su caída de 2017: al copiar su base de producción a su ambiente de <i>staging</i>, uno de los pasos era quitar todos los webhooks, para que no se dispararan por accidente.</p></div><div class="analogia"><b>Imagínalo así</b><p>Probar con los datos de producción es como ensayar una obra leyendo en voz alta las cartas personales del público. Tal vez el ensayo sale más realista, pero esas cartas no eran tuyas.</p></div><div class="prose"><p>La alternativa preferida son los <b>datos sintéticos</b> (<i>synthetic data</i>): inventados, con la forma de los reales, como los de <code>datos/tienda.json</code>, que son una muestra inventada de la base del curso. Cuando hace falta algo más parecido a producción, se usa una copia <b>enmascarada</b> (<i>data masking</i>): se reemplazan los datos personales antes de que salgan. Las técnicas más comunes son tres:</p><ul><li><b>seudonimizar</b> (<i>pseudonymization</i>): cambiar cada valor por un seudónimo estable, calculado con una función con clave secreta como HMAC-SHA256. El mismo correo da siempre el mismo seudónimo, así que los cruces entre tablas siguen funcionando, y sin la clave no se puede volver al original probando nombres. El Reglamento General de Protección de Datos europeo la define en su artículo 4 y aclara que los datos seudonimizados siguen siendo datos personales: es una medida de protección, no una salida de la ley;</li><li><b>generalizar</b>: dejar solo lo necesario, como la red de una dirección IP (<code>203.0.113.0/24</code> en lugar de <code>203.0.113.45</code>);</li><li><b>redactar</b>: quitar el valor del todo, o dejar solo una parte, como los últimos cuatro dígitos de una tarjeta.</li></ul><p>El enmascarador del curso, <code>enmascarar.mjs</code>, aplica esas técnicas a la muestra de la tienda y después busca en la copia cada valor original: si encuentra uno, la copia no sale. Los correos enmascarados terminan en <code>ejemplo.invalid</code>, un dominio reservado por el <a href="https://www.rfc-editor.org/rfc/rfc2606" target="_blank" rel="noopener">RFC 2606</a> de la IETF para que nunca exista: un correo de prueba no le llega a nadie.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Enmascara los datos antes de que salgan de producción</h3></div><p>Vas a enmascarar la muestra de la tienda con la clave de ejemplo y después con otra clave. Desde la carpeta <code>pedidos-devops</code>:</p><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>node cap11_cambios_en_produccion/enmascarar.mjs</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>$env:CLAVE_ENMASCARADO = "otra-clave-de-practica"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap11_cambios_en_produccion/enmascarar.mjs</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>Remove-Item Env:CLAVE_ENMASCARADO</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>node cap11_cambios_en_produccion/enmascarar.mjs</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>CLAVE_ENMASCARADO=otra-clave-de-practica node cap11_cambios_en_produccion/enmascarar.mjs</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps"><li><span>Compara los nombres y los correos de las dos corridas.</span></li><li><span>Abre <code>cap11_cambios_en_produccion/dist/tienda-enmascarada.json</code> y busca <code>Renata</code>.</span></li></ol><p><b>Qué observar:</b> con la clave de ejemplo, Renata Ortiz (1042) pasa a «Cliente 1422c8» con el correo <code>c-76c2b4cc@ejemplo.invalid</code>, y la otra clienta de la muestra (2318) a «Cliente 571299»; el programa avisa que usa la clave de ejemplo. Con la otra clave, los seudónimos cambian por completo, pero el <code>clienteId</code> y la ciudad se conservan, y el pedido 59521 sigue apuntando al cliente 1042. La copia no contiene «Renata» y el programa termina con «Sin fugas». En un equipo real, la clave vive en el gestor de secretos, no en una variable escrita a mano.</p></div><div class="prose"><p>El segundo tema ético es quién puede tocar producción. El <b>principio de mínimo privilegio</b> (<i>principle of least privilege</i>) dice que cada persona y cada programa tiene solo el acceso que necesita para su trabajo, y nada más; el catálogo de controles de seguridad del NIST (SP 800-53) lo incluye como control AC-6. En Tienda Ejemplo eso significa que nadie tiene acceso permanente para cambiar producción a mano: el pipeline despliega, la gente mira los paneles y los logs con permisos de lectura, y quien necesita más lo pide por un tiempo limitado, con un motivo que queda registrado. Esa forma de pedir acceso solo cuando hace falta se llama <b>acceso justo a tiempo</b> (<i>just-in-time access</i>).</p><p>¿Y si el pipeline está caído justo cuando hay un incidente? Para eso existe el <b>acceso de emergencia</b> (<i>break-glass access</i>, «romper el vidrio»), por la caja de vidrio del extintor que solo se rompe en un incendio: una cuenta con privilegios altos que se usa solo cuando las vías normales no funcionan. La documentación de Microsoft Entra ID, por ejemplo, recomienda tener dos o más cuentas de acceso de emergencia, usarlas solo en esos casos y vigilar cada inicio de sesión. En Tienda Ejemplo, usar la cuenta de emergencia dispara una alerta al equipo, y después cada uso se revisa como un cambio de emergencia.</p></div><div class="caso"><b>Un caso real</b><p><b>Un comando en el servidor equivocado (GitLab, 2017).</b> El 31 de enero de 2017, GitLab.com estuvo caído muchas horas y perdió datos de producción. Según su postmortem público, un ingeniero que intentaba recuperar la réplica de su base de datos borró el directorio de datos creyendo que estaba en el servidor secundario, cuando estaba en el primario; detuvo el proceso un segundo o dos después de notarlo, pero ya se habían borrado unos 300 GB. Al buscar los respaldos, el proceso de encontrarlos y usarlos falló por completo, y la recuperación salió de una copia hecha a mano unas 6 horas antes. Se perdieron los cambios en la base de datos entre las 17:20 y las 00:00 UTC: según su mejor estimación, unos 5.000 proyectos, 5.000 comentarios y 700 cuentas nuevas. Los repositorios de código no se perdieron. El problema no fue una persona, sino un sistema que dejaba escribir comandos destructivos a mano en producción, con dos servidores difíciles de distinguir y respaldos que nadie había probado restaurar.</p></div><figure class="fig fig-esquema" id="11-diagrama-6"><div class="lienzo"><svg viewBox="0 0 900 480" style="min-width:720px" role="img" aria-label="Datos y acceso: lo que sale de producción y lo que entra. Arriba, los datos: la base de producción con Renata Ortiz y su correo pasa por el enmascarador, que aplica un seudónimo con HMAC y clave secreta, generaliza la IP y redacta la tarjeta, y llega a preproducción como Cliente 1422c8 con c-76c2b4cc@ejemplo.invalid, después de una comprobación de fugas. El camino directo, copiar la base tal cual, está tachado. Abajo, el acceso: tres puertas a producción. La del pipeline, siempre abierta y la única que despliega; la del acceso justo a tiempo, con un reloj y un motivo registrado, para leer o diagnosticar; y la del acceso de emergencia, la caja de vidrio, con una alarma que avisa al equipo y una revisión posterior.">
+<defs><marker id="m11d6-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="30" class="t t-b">Datos: lo que sale de producción</text>
+<rect x="20" y="46" width="200" height="96" rx="10" class="d-sis"/>
+<text x="120" y="70" class="t t-s t-b" text-anchor="middle">Producción</text>
+<text x="120" y="94" class="t t-xs" text-anchor="middle">Renata Ortiz</text>
+<text x="120" y="112" class="t t-xs t-mono" text-anchor="middle">correo real · IP · tarjeta</text>
+<text x="120" y="130" class="t t-xs t-m" text-anchor="middle">cliente 1042</text>
+<path d="M220 94H276" class="ln" marker-end="url(#m11d6-a)"/>
+<rect x="280" y="46" width="250" height="96" rx="10" class="c-apl"/>
+<text x="405" y="70" class="t t-s t-b k-apl" text-anchor="middle">Enmascarador</text>
+<text x="296" y="92" class="t t-xs">· seudónimo: HMAC + clave secreta</text>
+<text x="296" y="110" class="t t-xs">· IP → red /24</text>
+<text x="296" y="128" class="t t-xs">· tarjeta → últimos 4 dígitos</text>
+<path d="M530 94H566" class="ln" marker-end="url(#m11d6-a)"/>
+<rect x="570" y="70" width="60" height="48" rx="8" class="c-tra"/><text x="600" y="90" class="t t-xs t-b k-tra" text-anchor="middle">¿fugas?</text><text x="600" y="106" class="t t-xs t-b k-tra" text-anchor="middle">no</text>
+<path d="M630 94H666" class="ln" marker-end="url(#m11d6-a)"/>
+<rect x="670" y="46" width="210" height="96" rx="10" class="caja"/>
+<text x="775" y="70" class="t t-s t-b" text-anchor="middle">Preproducción</text>
+<text x="775" y="94" class="t t-xs" text-anchor="middle">Cliente 1422c8</text>
+<text x="775" y="112" class="t t-xs t-mono" text-anchor="middle">c-76c2b4cc@ejemplo.invalid</text>
+<text x="775" y="130" class="t t-xs t-m" text-anchor="middle">cliente 1042 (los cruces siguen)</text>
+<path d="M120 142V170H775V146" style="fill:none;stroke:var(--warm);stroke-width:1.5;stroke-dasharray:5 4"/>
+<rect x="330" y="160" width="230" height="22" rx="11" style="fill:var(--paper);stroke:var(--warm)"/>
+<text x="445" y="175" class="t t-xs t-b" text-anchor="middle" style="fill:var(--warm)">✕ copiar la base tal cual</text>
+<path d="M20 214H880" style="stroke:var(--line)"/>
+<text x="20" y="250" class="t t-b">Acceso: quién entra a producción</text>
+<rect x="20" y="266" width="270" height="170" rx="10" class="c-tra"/>
+<text x="155" y="292" class="t t-s t-b k-tra" text-anchor="middle">El pipeline</text>
+<text x="38" y="320" class="t t-xs">la única puerta que despliega</text>
+<text x="38" y="340" class="t t-xs">siempre abierta, con la evidencia</text>
+<text x="38" y="360" class="t t-xs">de cada cambio</text>
+<text x="38" y="410" class="t t-xs t-m">mínimo privilegio: nadie cambia</text>
+<text x="38" y="426" class="t t-xs t-m">producción a mano</text>
+<rect x="315" y="266" width="270" height="170" rx="10" class="c-apl"/>
+<text x="450" y="292" class="t t-s t-b k-apl" text-anchor="middle">Justo a tiempo</text>
+<circle cx="350" cy="336" r="18" style="fill:var(--card);stroke:var(--accent);stroke-width:1.5"/><path d="M350 324V336L359 342" style="fill:none;stroke:var(--accent);stroke-width:2"/>
+<text x="380" y="330" class="t t-xs">para leer o diagnosticar</text>
+<text x="380" y="348" class="t t-xs">por un tiempo limitado</text>
+<text x="333" y="390" class="t t-xs">con un motivo que queda registrado</text>
+<text x="333" y="410" class="t t-xs">y se cierra solo</text>
+<rect x="610" y="266" width="270" height="170" rx="10" style="fill:var(--warm-soft);stroke:var(--warm)"/>
+<text x="745" y="292" class="t t-s t-b" text-anchor="middle" style="fill:var(--warm)">Acceso de emergencia</text>
+<rect x="628" y="312" width="44" height="50" rx="4" style="fill:var(--card);stroke:var(--warm);stroke-width:1.5"/><path d="M634 320L666 354M666 320L634 354" style="stroke:var(--warm);stroke-width:1"/>
+<text x="684" y="330" class="t t-xs">«romper el vidrio» solo</text>
+<text x="684" y="348" class="t t-xs">si el pipeline no funciona</text>
+<text x="628" y="390" class="t t-xs">cada uso dispara una alarma</text>
+<text x="628" y="410" class="t t-xs">y se revisa como emergencia</text>
+<text x="450" y="466" class="t t-xs t-m" text-anchor="middle">Los datos seudonimizados siguen siendo datos personales; la clave vive en el gestor de secretos.</text>
+</svg></div><figcaption><b>Datos y acceso: lo que sale de producción y lo que entra.</b> Dos mitades. Arriba, los datos: la base de producción con Renata Ortiz y su correo; una flecha pasa por el enmascarador (seudónimo con HMAC y clave secreta, generalización de la IP, redacción de la tarjeta) y llega a preproducción como «Cliente 1422c8» y <code>c-76c2b4cc@ejemplo.invalid</code>; una comprobación de fugas con una cruz roja sobre el camino directo «copiar la base tal cual». Abajo, el acceso: tres puertas a producción. La del pipeline, siempre abierta y la única que despliega; la del acceso justo a tiempo, con un reloj y un motivo registrado, para leer o diagnosticar; y la caja de vidrio del acceso de emergencia, con una alarma que avisa al equipo y una revisión posterior.</figcaption></figure></section>
+<section><h2>Cómo conviven el proceso de cambios y el despliegue continuo</h2><div class="prose"><p>A primera vista, todo este capítulo parece lo contrario de los anteriores: el curso empujó cambios pequeños y seguidos, y ahora aparecen solicitudes, comités y calendarios. Las dos cosas se reconcilian cuando se mira para qué sirve cada pieza del proceso de cambios y se pregunta si el pipeline ya la cumple.</p><p>El libro de SRE de Google lo dice en su introducción: según su experiencia, alrededor del 70 % de las caídas se deben a cambios en un sistema en vivo, y las buenas prácticas usan la automatización para tres cosas: desplegar de forma progresiva, detectar los problemas rápido y con precisión, y revertir con seguridad cuando aparecen. Son exactamente las tres preguntas que una RFC le hace a un cambio. La diferencia es quién las responde.</p><ul><li><b>¿Qué cambia y por qué?</b> Lo dicen la pull request y los mensajes de Conventional Commits del <a href="02-git.html">capítulo 2</a>. El pipeline arma la solicitud a partir de ellos.</li><li><b>¿Quién lo aprobó?</b> La revisión entre pares, registrada en la pull request, y la regla de aprobación automática según el riesgo.</li><li><b>¿Se probó?</b> El pipeline, con su evidencia: pruebas, análisis, firma y SBOM, y la misma imagen en preproducción.</li><li><b>¿Cuándo?</b> El calendario versionado, que el pipeline consulta antes de promover.</li><li><b>¿Cómo se revierte?</b> El canario con análisis automático del <a href="06-entrega-continua.html">capítulo 6</a>, que vuelve a la 1.4.0 solo si la 1.5.0 empeora las cosas: una reversión que se ensaya en cada despliegue.</li><li><b>¿Quedó registrado?</b> Cada paso deja su rastro, y el registro sirve igual al que está de guardia y a la auditoría.</li></ul><p>Así, el proceso de cambios no desaparece: se vuelve código. Lo que el comité semanal hacía mirando documentos, el pipeline lo hace en cada cambio con datos, y el comité se queda con lo que no se puede automatizar, como el cambio de 14 puntos que renombra un campo de la API. Un último mecanismo une este capítulo con el <a href="10-sre.html">capítulo 10</a>: cuando un servicio agota su presupuesto de error, la política de SRE congela los cambios que no sean de confiabilidad hasta recuperarlo. Es un congelamiento que no sale del calendario, sino de los datos.</p></div><div class="lab" id="11-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3>El mismo cambio por el proceso manual y por un pipeline con aprobación automática: tiempo y controles de cada uno</h3></div><p class="hint">Elige cuándo está lista la solicitud, el nivel de riesgo y cada cuánto se reúne el comité, y mira las dos líneas de tiempo: cuándo llega la 1.5.0 a producción por cada camino, cuánto es trabajo y cuánto es espera. Debajo, la tabla de controles muestra qué cumple cada camino y cómo.</p><style>
+[id="11-lab-2"] .c1b-fila{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:4px 0}
+[id="11-lab-2"] .c1b-rot{font:700 .7rem var(--f-display);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+[id="11-lab-2"] .c1b-camino{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:10px 0;background:var(--card)}
+[id="11-lab-2"] .c1b-tit{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;font-weight:700}
+[id="11-lab-2"] .c1b-fin{font:700 .9rem var(--f-mono);color:var(--accent)}
+[id="11-lab-2"] .c1b-linea{display:flex;height:22px;border-radius:6px;overflow:hidden;margin:6px 0;background:var(--paper);border:1px solid var(--line)}
+[id="11-lab-2"] .c1b-linea span{display:block;height:100%;min-width:3px}
+[id="11-lab-2"] .c1b-t{background:var(--accent)}
+[id="11-lab-2"] .c1b-e{background:repeating-linear-gradient(45deg,var(--warm-soft) 0 6px,transparent 6px 12px)}
+[id="11-lab-2"] .c1b-pasos{font:500 .78rem var(--f-mono);margin:0;padding-left:0;list-style:none}
+[id="11-lab-2"] .c1b-pasos li{display:grid;grid-template-columns:10.5em 8.5em 1fr;gap:6px;padding:2px 0;border-bottom:1px dashed var(--line)}
+[id="11-lab-2"] .c1b-pasos li.esp{color:var(--muted)}
+[id="11-lab-2"] .c1b-tabla{overflow-x:auto}
+[id="11-lab-2"] table{width:100%;border-collapse:collapse;font-size:.84rem}
+[id="11-lab-2"] th,[id="11-lab-2"] td{padding:4px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+[id="11-lab-2"] .readout.texto{display:block;line-height:1.55}
+@media (max-width:520px){[id="11-lab-2"] .c1b-pasos li{grid-template-columns:1fr 8.5em}[id="11-lab-2"] .c1b-pasos li span:last-child{grid-column:1/-1}}
+</style>
+<p class="hint">Las duraciones de cada paso son de ejemplo, las mismas de <code>proceso.mjs</code>; las esperas salen del calendario de cambios (hora de Quito). La franja llena es trabajo; la rayada, espera.</p>
+<div class="c1b-fila"><span class="c1b-rot">Solicitud lista</span><span class="btns" id="c1b-ini">
+  <button type="button" data-v="2026-12-02T16:30" aria-pressed="true">mié 2 dic, 16:30</button>
+  <button type="button" data-v="2026-12-07T10:00" aria-pressed="false">lun 7 dic, 10:00</button>
+  <button type="button" data-v="2026-12-16T11:00" aria-pressed="false">mié 16 dic, 11:00</button>
+</span><input type="datetime-local" id="c1b-fecha" aria-label="Fecha y hora en que la solicitud está lista"></div>
+<div class="c1b-fila"><span class="c1b-rot">Riesgo</span><span class="btns" id="c1b-riesgo">
+  <button type="button" data-v="bajo" aria-pressed="true">bajo</button><button type="button" data-v="medio" aria-pressed="false">medio</button><button type="button" data-v="alto" aria-pressed="false">alto</button>
+</span><span class="c1b-rot">Comité</span><span class="btns" id="c1b-comite">
+  <button type="button" data-v="2" aria-pressed="true">martes 15:00</button><button type="button" data-v="2,4" aria-pressed="false">martes y jueves 15:00</button>
+</span></div>
+<div id="c1b-caminos"></div>
+<div class="readout texto" id="c1b-out" aria-live="polite"></div>
+<div class="c1b-tabla"><table><thead><tr><th>Control</th><th>Proceso manual</th><th>Pipeline</th></tr></thead><tbody>
+<tr><td>Qué cambia y por qué</td><td>formulario escrito a mano</td><td>la pull request y los commits</td></tr>
+<tr><td>Quién aprobó</td><td>el acta del comité</td><td>revisión entre pares y regla según el riesgo</td></tr>
+<tr><td>Evidencia de pruebas</td><td>capturas adjuntas</td><td>el pipeline: pruebas, análisis, firma y SBOM</td></tr>
+<tr><td>Ventana</td><td>alguien consulta el calendario</td><td>el pipeline lee <code>calendario.json</code></td></tr>
+<tr><td>Reversión</td><td>lista de pasos, ensayada a veces</td><td>el canario vuelve solo a la 1.4.0</td></tr>
+<tr><td>Registro</td><td>se cierra a mano, si alguien se acuerda</td><td>cada paso deja su rastro</td></tr>
+</tbody></table></div></div><div class="ml"><b>En la práctica</b><p><b>El jueves 3 de diciembre, el filtro por canal llega a producción.</b> El miércoles a las 16:30, el pipeline arma la RFC-2026-0412 desde la pull request #48, calcula un punto de riesgo y la aprueba por regla: la pull request ya tiene la aprobación de Gonzalo y todo está en verde. La ventana de ese día cerró a las 16:00, así que el despliegue queda programado para la mañana siguiente. Antes, el aviso automático llega al canal del equipo, con Olga Montoya y Esteban Arango, que usan la lista de pedidos en el panel y en la app. El jueves a las 09:00 empieza el canario: la 1.5.0 recibe una parte del tráfico y el análisis la compara con la 1.4.0. A las 09:12, en el 25 %, los errores pasan del umbral y el análisis la revierte solo, como cuenta el <a href="06-entrega-continua.html">capítulo 6</a>. Nadie tuvo que pedir permiso para revertir: el plan de reversión estaba aprobado en la solicitud. Diego corrige el error, la 1.5.1 vuelve a pasar el pipeline y, dentro de la misma solicitud y de la ventana del día, llega al 100 % esa tarde. El pipeline cierra la solicitud con el resultado («exitoso, con una reversión»), la imagen exacta que quedó corriendo y los enlaces a la evidencia. Gonzalo no escribió un solo comando en producción. Su trabajo fue antes: decidir la matriz de riesgo, el calendario y las reglas, y revisar que la reversión de verdad funcione.</p></div></section>
+<section><h2>Lo que te llevas</h2><div class="prose"><p><b>Cada cambio en producción es pequeño, aprobado, registrado y reversible.</b> Los ambientes son ensayos cada vez más fieles: <code>desarrollo</code>, <code>pruebas</code> y <code>preproduccion</code> reciben la misma imagen que irá a <code>produccion</code>, y entre ellos solo cambian la configuración, los datos y quién tiene acceso. La solicitud de cambio responde qué cambia, por qué, cuánto riesgo tiene y, sobre todo, cómo se vuelve atrás; el riesgo sube con lo que toca a todos y con lo que impide revertir, y baja con lo que ya se probó. Los cambios estándar están preaprobados en un catálogo, los normales se aprueban según su riesgo y los de emergencia no esperan, pero se registran y se revisan. La investigación de DORA muestra que un comité externo para todo frena la entrega sin reducir los fallos, y que la revisión entre pares con aprobaciones automáticas cumple la separación de funciones. Las ventanas y los congelamientos protegen los momentos caros, como Black Friday y fin de año, sin congelar el código. Los datos de producción no salen sin enmascarar, nadie tiene acceso permanente para cambiar producción a mano y el acceso de emergencia avisa cuando se usa. Y cuando el pipeline responde las preguntas de la RFC con evidencia, el proceso de cambios y el despliegue continuo son la misma cosa. En el capítulo siguiente, todo lo aprendido en el curso se vuelve instrucciones para que un asistente de IA genere infraestructura y pipelines que pasen estas mismas puertas.</p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>¿Por qué preproducción tiene que correr la misma imagen que producción, y qué puede cambiar entre los dos ambientes?</summary><p>Porque si corre otra imagen, el ensayo no prueba lo que va a producción. Cambian la configuración, los secretos, los datos y el tamaño, que viven fuera de la imagen.</p></details><details><summary>¿Qué campo de la RFC es el más importante y qué tiene que decir?</summary><p>El plan de reversión: qué se hace, quién lo decide y con qué señal, si se ensayó y cuánto tarda. Si no sabes cómo volver atrás, no estás listo para ir adelante.</p></details><details><summary>La 1.5.0 suma 1 punto y el ejemplo de renombrar <code>total</code> suma 14. ¿Qué factores hacen la diferencia?</summary><p>El ejemplo toca a todos a la vez, deja el servicio sin responder, cambia el esquema de forma incompatible, no ensayó la reversión, tarda 90 minutos en revertir, se despliega a mano y de una vez, y no pasó por preproducción.</p></details><details><summary>¿En qué se diferencia un cambio estándar de uno normal de riesgo bajo?</summary><p>El estándar está en un catálogo de cambios preaprobados con un procedimiento documentado: se ejecuta y se registra. El normal se evalúa cada vez, aunque la aprobación sea automática por regla.</p></details><details><summary>Según DORA, ¿qué reemplaza al comité de cambios para cumplir la separación de funciones?</summary><p>La revisión entre pares registrada en la plataforma de desarrollo, más la automatización (pruebas continuas, integración continua, observabilidad) que detecta los cambios malos temprano.</p></details><details><summary>Diego hizo un commit el 1 de diciembre, en pleno congelamiento de Black Friday. ¿Rompió alguna regla?</summary><p>No. El congelamiento es de los cambios en producción, no del código: se puede seguir integrando en el tronco, pero no desplegar hasta que termine.</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>¿Qué es la norma ISO/IEC 20000 y cómo se relaciona con ITIL?<small>Pista: busca «ISO/IEC 20000-1 gestión de servicios».</small></li><li>¿Qué exige la ley Sarbanes-Oxley (SOX) a las empresas que cotizan en Estados Unidos sobre los cambios en sus sistemas financieros, y por qué aparece la separación de funciones?<small>Pista: busca «SOX section 404 IT general controls change management».</small></li><li>¿Qué es el k-anonimato y por qué quitar los nombres no siempre alcanza para que los datos sean anónimos?<small>Pista: busca «k-anonymity Latanya Sweeney».</small></li><li>¿Qué es una herramienta de gestión de accesos privilegiados (PAM) y cómo implementa el acceso justo a tiempo?<small>Pista: busca «privileged access management just-in-time».</small></li><li>¿Cómo se generan datos sintéticos que conserven las estadísticas de los reales sin copiar a ninguna persona?<small>Pista: busca «synthetic data generation differential privacy».</small></li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="https://dora.dev/capabilities/streamlining-change-approval/" target="_blank" rel="noopener">Streamlining change approval <small>la investigación de DORA sobre los comités y la revisión entre pares, en inglés</small></a><a class="vid" href="https://sre.google/sre-book/release-engineering/" target="_blank" rel="noopener">Release Engineering <small>el capítulo del libro de SRE de Google sobre cómo se publican los cambios, en inglés</small></a><a class="vid" href="https://docs.github.com/en/actions/managing-workflow-runs-and-deployments/managing-deployments/managing-environments-for-deployment" target="_blank" rel="noopener">Managing environments for deployment <small>revisores requeridos y temporizadores en los ambientes de GitHub Actions, en inglés</small></a><a class="vid" href="https://12factor.net/es/dev-prod-parity" target="_blank" rel="noopener">Paridad entre desarrollo y producción <small>el décimo factor de The Twelve-Factor App, en español</small></a><a class="vid" href="https://about.gitlab.com/blog/2017/02/10/postmortem-of-database-outage-of-january-31/" target="_blank" rel="noopener">Postmortem of database outage of January 31 <small>el postmortem completo de GitLab, en inglés</small></a><a class="vid" href="https://learn.microsoft.com/en-us/entra/identity/role-based-access-control/security-emergency-access" target="_blank" rel="noopener">Manage emergency access accounts <small>las cuentas de acceso de emergencia en Microsoft Entra ID, en inglés</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function(){
+  const raiz=document.querySelector('[id="11-lab-1"]');
+  const $=s=>raiz.querySelector(s), campos=[...raiz.querySelectorAll('[data-k]')];
+  const CAL={zona:-300,ventanas:[{dias:[1,2,3,4],desde:'09:00',hasta:'16:00'},{dias:[5],desde:'09:00',hasta:'12:00'}],
+    cong:[{nombre:'Black Friday y Cyber Monday',desde:'2026-11-23',hasta:'2026-12-01'},{nombre:'Fin de año',desde:'2026-12-18',hasta:'2027-01-03'}]};
+  const DIAS=['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
+  const AVISO='Aviso en el canal del equipo a Olga Montoya (panel) y Esteban Arango (app).';
+  const EJ={
+    r0412:{tipo:'normal',usuarios:'parcial',caida:false,datos:'ninguno',fallos:false,estrategia:'canario',automatizado:true,pipeline:true,preproduccion:true,plan:'Volver a la imagen pedidos:1.4.0, que sigue corriendo durante el canario',probada:true,minutos:5,inicio:'2026-12-03T09:00',comunicacion:AVISO},
+    r0413:{tipo:'normal',usuarios:'todos',caida:true,datos:'esquema-incompatible',fallos:false,estrategia:'todo-de-una',automatizado:false,pipeline:true,preproduccion:false,plan:'Restaurar el respaldo de la base y volver a la imagen 1.5.0',probada:false,minutos:90,inicio:'2026-12-10T15:00',comunicacion:AVISO},
+    r0398:{tipo:'normal',usuarios:'parcial',caida:false,datos:'ninguno',fallos:false,estrategia:'canario',automatizado:true,pipeline:true,preproduccion:true,plan:'',probada:false,minutos:5,inicio:'2026-11-27T10:00',comunicacion:AVISO},
+    emer:{tipo:'emergencia',usuarios:'parcial',caida:false,datos:'ninguno',fallos:true,estrategia:'canario',automatizado:true,pipeline:true,preproduccion:true,plan:'Volver a la imagen pedidos:1.5.0',probada:true,minutos:5,inicio:'2026-12-04T23:00',comunicacion:AVISO}
+  };
+  const dos=n=>String(n).padStart(2,'0');
+  function enZona(ms){const d=new Date(ms+CAL.zona*60000);return{dia:d.getUTCFullYear()+'-'+dos(d.getUTCMonth()+1)+'-'+dos(d.getUTCDate()),hora:dos(d.getUTCHours())+':'+dos(d.getUTCMinutes()),sem:d.getUTCDay()};}
+  const congDe=dia=>CAL.cong.find(c=>c.desde<=dia&&dia<=c.hasta);
+  function siguiente(ms){const z=enZona(ms);for(let i=0;i<60;i++){const d=new Date(Date.parse(z.dia+'T00:00:00Z')+i*864e5),dia=d.toISOString().slice(0,10);if(congDe(dia))continue;
+    for(const v of CAL.ventanas.filter(v=>v.dias.includes(d.getUTCDay()))){const desde=i===0&&z.hora>v.desde?z.hora:v.desde;if(desde<v.hasta)return DIAS[d.getUTCDay()]+' '+dia+' a las '+desde;}}return null;}
+  function evaluar(local,tipo){
+    const ms=Date.parse(local+':00-05:00'); if(isNaN(ms)) return null;
+    const z=enZona(ms), cuando=DIAS[z.sem]+' '+z.dia+' a las '+z.hora;
+    if(tipo==='emergencia') return {ok:true,txt:cuando+': una emergencia no espera ventana, pero necesita la aprobación de emergencia.'};
+    const c=congDe(z.dia); if(c) return {ok:false,txt:cuando+' cae en el congelamiento «'+c.nombre+'» (del '+c.desde+' al '+c.hasta+').',sig:siguiente(ms)};
+    const v=CAL.ventanas.find(v=>v.dias.includes(z.sem)&&v.desde<=z.hora&&z.hora<v.hasta);
+    if(!v) return {ok:false,txt:cuando+' está fuera de las ventanas de cambio.',sig:siguiente(ms)};
+    return {ok:true,txt:cuando+' está dentro de la ventana de '+v.desde+' a '+v.hasta+'.'};
+  }
+  function leer(){const r={};campos.forEach(c=>r[c.dataset.k]=c.type==='checkbox'?c.checked:c.value.trim());return r;}
+  function calcular(){
+    const r=leer(), f=[]; const sumar=(p,m)=>{if(p)f.push([p,m]);};
+    sumar({ninguno:0,parcial:1,todos:2}[r.usuarios],r.usuarios==='todos'?'afecta a todos los usuarios a la vez':'afecta a una parte de los usuarios');
+    if(r.caida) sumar(2,'el servicio deja de responder durante el cambio');
+    sumar({ninguno:0,'esquema-compatible':1,'esquema-incompatible':3}[r.datos],r.datos==='esquema-incompatible'?'esquema incompatible: revertir el código no revierte los datos':'cambia el esquema, de forma compatible');
+    if(!r.probada) sumar(2,'la reversión no se ha probado');
+    if(Number(r.minutos)>30) sumar(1,'revertir tarda más de 30 minutos');
+    if(!r.automatizado) sumar(1,'el despliegue se hace a mano');
+    if(r.estrategia==='todo-de-una') sumar(1,'se despliega a todos de una vez');
+    if(!r.pipeline) sumar(2,'no pasó el pipeline completo');
+    if(!r.preproduccion) sumar(2,'no se probó en preproducción');
+    if(r.fallos) sumar(1,'un cambio reciente de este servicio falló');
+    const pts=f.reduce((s,x)=>s+x[0],0), nivel=pts<=2?'bajo':pts<=5?'medio':'alto';
+    let apr, tipoFinal=r.tipo, reclas=false;
+    if(r.tipo==='emergencia') apr=['autoridad de cambios de emergencia (ECAB): el dueño del servicio y quien está de guardia','revisión posterior en el comité y un postmortem'];
+    else if(r.tipo==='estandar'&&nivel==='bajo') apr=['ninguna más: es un cambio preaprobado del catálogo; queda registrado'];
+    else { tipoFinal='normal'; reclas=r.tipo==='estandar'; apr=['revisión de la pull request por otra persona','pipeline en verde (pruebas, análisis y firma)'];
+      if(nivel==='bajo') apr.push('aprobación automática por regla: con riesgo bajo, nadie más firma'); else apr.push('dueño del servicio','ingeniería de plataforma');
+      if(nivel==='alto') apr.push('comité de cambios (CAB)'); }
+    const faltan=[]; if(!r.plan) faltan.push('cómo se revierte'); if(r.minutos==='') faltan.push('cuánto tarda la reversión'); if(!r.comunicacion) faltan.push('a quién se avisa'); if(!r.inicio&&r.tipo!=='emergencia') faltan.push('cuándo empieza');
+    const fecha=r.inicio?evaluar(r.inicio,tipoFinal):null;
+    const apta=!faltan.length&&(fecha?fecha.ok:r.tipo==='emergencia');
+    $('#c1a-aguja').style.left='calc('+Math.min(pts,20)/20*100+'% - 2px)';
+    $('#c1a-nivel').innerHTML='<span class="c1a-'+nivel+'">'+nivel+'</span> · '+pts+' '+(pts===1?'punto':'puntos');
+    $('#c1a-fac').innerHTML=f.map(x=>'<li>+'+x[0]+' '+x[1]+'</li>').join('')||'<li>ningún factor suma</li>';
+    $('#c1a-apr').innerHTML=apr.map(a=>'<li>'+a+'</li>').join('');
+    let msg='<b>Tipo '+(tipoFinal==='estandar'?'estándar':tipoFinal)+'</b>'+(reclas?' (pedía estándar, pero un cambio estándar tiene que ser de riesgo bajo)':'')+'. ';
+    if(faltan.length) msg+='<span class="warn">Incompleta: falta '+faltan.join(', ')+'.</span> ';
+    if(fecha) msg+=(fecha.ok?'Fecha permitida: ':'<span class="warn">Fecha no permitida:</span> ')+fecha.txt+(fecha.sig?' Siguiente ventana: '+fecha.sig+'.':'')+' ';
+    msg+=apta?'<b>Lista para aprobar.</b>':'<b>No está lista:</b> corrige lo de arriba; el pipeline se detendría aquí.';
+    if(apta&&nivel==='bajo'&&tipoFinal==='normal') msg+=' Nadie tuvo que reunirse: la regla aprueba porque la pull request y el pipeline ya dejaron la evidencia.';
+    else if(apta&&tipoFinal==='normal') msg+=' Completa y en fecha, pero todavía faltan las firmas de la lista de aprobaciones'+(nivel==='alto'?', incluido el comité.':'.');
+    $('#c1a-out').innerHTML=msg;
+  }
+  function cargar(k){const e=EJ[k];campos.forEach(c=>{const v=e[c.dataset.k];if(c.type==='checkbox')c.checked=!!v;else c.value=v;});calcular();}
+  $('#c1a-ej').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;raiz.querySelectorAll('#c1a-ej button').forEach(x=>x.setAttribute('aria-pressed',x===b));cargar(b.dataset.e);});
+  campos.forEach(c=>c.addEventListener(c.type==='text'||c.type==='number'?'input':'change',calcular));
+  cargar('r0412');
+})();
+</script>
+<script>
+(function(){
+  const raiz=document.querySelector('[id="11-lab-2"]'), $=s=>raiz.querySelector(s);
+  const Z=-300, MIN=60000;
+  const VENT=[{dias:[1,2,3,4],desde:'09:00',hasta:'16:00'},{dias:[5],desde:'09:00',hasta:'12:00'}];
+  const CONG=[['2026-11-23','2026-12-01'],['2026-12-18','2027-01-03']];
+  const DUR={llenarRfc:60,comite:60,desplegarAMano:60,verificarAMano:30,rfcDesdePr:5,aprobacionAutomatica:1,aprobacionHumana:120,canario:30};
+  const DIAS=['dom','lun','mar','mié','jue','vie','sáb'];
+  const est={inicio:'2026-12-02T16:30',riesgo:'bajo',comite:[2]};
+  const dos=n=>String(n).padStart(2,'0');
+  function z(ms){const d=new Date(ms+Z*MIN);return{dia:d.getUTCFullYear()+'-'+dos(d.getUTCMonth()+1)+'-'+dos(d.getUTCDate()),hora:dos(d.getUTCHours())+':'+dos(d.getUTCMinutes()),sem:d.getUTCDay()};}
+  const enMs=(dia,hora)=>Date.parse(dia+'T'+hora+':00-05:00');
+  const cong=dia=>CONG.some(c=>c[0]<=dia&&dia<=c[1]);
+  function ventana(ms){const a=z(ms);for(let i=0;i<60;i++){const d=new Date(Date.parse(a.dia+'T00:00:00Z')+i*864e5),dia=d.toISOString().slice(0,10);if(cong(dia))continue;
+    for(const v of VENT.filter(v=>v.dias.includes(d.getUTCDay()))){const desde=i===0&&a.hora>v.desde?a.hora:v.desde;if(desde<v.hasta)return enMs(dia,desde);}}return ms;}
+  function comite(ms,dias){const a=z(ms);for(let i=0;i<15;i++){const d=new Date(Date.parse(a.dia+'T00:00:00Z')+i*864e5);if(!dias.includes(d.getUTCDay()))continue;const t=enMs(d.toISOString().slice(0,10),'15:00');if(t>=ms)return t;}return ms;}
+  function simular(modo){
+    const ini=Date.parse(est.inicio+':00-05:00'); let t=ini; const p=[];
+    const trab=(n,m)=>{p.push({n,tipo:'t',desde:t,m});t+=m*MIN;};
+    const esp=(n,h)=>{const m=Math.round((h-t)/MIN);if(m>0)p.push({n,tipo:'e',desde:t,m});t=Math.max(t,h);};
+    const nom=est.comite.map(d=>({2:'martes',4:'jueves'})[d]).join(' y ');
+    const porComite=()=>{esp('esperar el comité ('+nom+' 15:00)',comite(t,est.comite));trab('reunión del comité de cambios',DUR.comite);};
+    if(modo==='manual'){trab('llenar la solicitud a mano',DUR.llenarRfc);porComite();esp('esperar la ventana de cambio',ventana(t));trab('desplegar a mano',DUR.desplegarAMano);trab('verificar a mano y cerrar',DUR.verificarAMano);}
+    else{trab('el pipeline arma la solicitud',DUR.rfcDesdePr);trab('riesgo y aprobación por regla',DUR.aprobacionAutomatica);
+      if(est.riesgo!=='bajo')esp('aprobación del dueño y de plataforma',t+DUR.aprobacionHumana*MIN);
+      if(est.riesgo==='alto')porComite();
+      esp('esperar la ventana de cambio',ventana(t));trab('canario con análisis automático',DUR.canario);}
+    const total=Math.round((t-ini)/MIN), tr=p.filter(x=>x.tipo==='t').reduce((s,x)=>s+x.m,0);
+    return {p,fin:t,total,tr};
+  }
+  function dur(m){const d=Math.floor(m/1440),h=Math.floor(m%1440/60),mi=m%60;return [d&&d+' d',h&&h+' h',(mi||(!d&&!h))&&mi+' min'].filter(Boolean).join(' ');}
+  const fmt=ms=>{const a=z(ms);return DIAS[a.sem]+' '+a.dia.slice(8)+'/'+a.dia.slice(5,7)+' '+a.hora;};
+  function pintar(){
+    const R={manual:simular('manual'),pipeline:simular('pipeline')}, max=Math.max(R.manual.total,R.pipeline.total)||1;
+    $('#c1b-caminos').innerHTML=[['manual','Proceso manual con comité'],['pipeline','Pipeline con aprobación automática']].map(([k,tit])=>{const r=R[k];
+      return '<div class="c1b-camino"><div class="c1b-tit"><span>'+tit+'</span><span class="c1b-fin">en producción: '+fmt(r.fin)+'</span></div>'+
+      '<div class="c1b-linea" style="width:'+Math.max(r.total/max*100,4)+'%">'+r.p.map(x=>'<span class="c1b-'+x.tipo+'" style="flex:'+x.m+' 0 0" title="'+x.n+'"></span>').join('')+'</div>'+
+      '<div>Total '+dur(r.total)+': trabajo '+dur(r.tr)+', espera '+dur(r.total-r.tr)+'</div>'+
+      '<ul class="c1b-pasos">'+r.p.map(x=>'<li class="'+(x.tipo==='e'?'esp':'')+'"><span>'+fmt(x.desde)+'</span><span>'+dur(x.m)+'</span><span>'+x.n+'</span></li>').join('')+'</ul></div>';}).join('');
+    const ah=R.manual.fin-R.pipeline.fin;
+    let msg=ah>0?'El pipeline llega <b>'+dur(Math.round(ah/MIN))+' antes</b>. ':ah<0?'Esta vez el proceso manual llega antes. ':'Los dos caminos llegan a la misma hora. ';
+    msg+='En los dos casos casi todo el tiempo es espera: el trabajo del pipeline son '+dur(R.pipeline.tr)+' y el del manual, '+dur(R.manual.tr)+'.';
+    if(est.riesgo==='alto') msg+=' Con riesgo alto, el pipeline también pasa por el comité: es para lo que el comité sigue siendo necesario.';
+    else if(est.riesgo==='medio') msg+=' Con riesgo medio, el pipeline espera la aprobación del dueño del servicio y de plataforma, pero no al comité.';
+    if(est.inicio.startsWith('2026-12-16')||est.inicio.startsWith('2026-12-17')) msg+=' Cerca del congelamiento de fin de año, perder una ventana cuesta casi tres semanas.';
+    $('#c1b-out').innerHTML=msg;
+  }
+  function grupo(id,fn){$(id).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;raiz.querySelectorAll(id+' button').forEach(x=>x.setAttribute('aria-pressed',x===b));fn(b.dataset.v);pintar();});}
+  grupo('#c1b-ini',v=>{est.inicio=v;$('#c1b-fecha').value=v;});
+  grupo('#c1b-riesgo',v=>est.riesgo=v);
+  grupo('#c1b-comite',v=>est.comite=v.split(',').map(Number));
+  $('#c1b-fecha').addEventListener('change',e=>{if(!e.target.value)return;est.inicio=e.target.value.slice(0,16);raiz.querySelectorAll('#c1b-ini button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.v===est.inicio));pintar();});
+  $('#c1b-fecha').value=est.inicio; pintar();
+})();
+</script>
+</body>
+</html>

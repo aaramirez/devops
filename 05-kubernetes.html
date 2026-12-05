@@ -1,0 +1,784 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kubernetes · DevOps · DevOps</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="El camino de un cambio desde el commit hasta producción: Git, integración continua, contenedores, Kubernetes, despliegue continuo, infraestructura como código, nube, observabilidad y SRE, con artefactos firmados y verificados en el pipeline.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="kubernetes">
+<header class="topbar"><a class="brand" href="index.html">Dev<b>Ops</b></a><span class="eyebrow">Curso visual e interactivo · Desarrollo de software</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 05 DE 12</span><h1>Orquestación con Kubernetes</h1><p class="lede">La imagen de la versión 1.5.0 ya existe. Ahora Gonzalo Zambrano tiene que correrla en varias máquinas, con tres copias siempre vivas, sin que nadie se levante a las tres de la mañana cuando una se cae, y con más copias el día de las ofertas. Este capítulo explica cómo lo hace Kubernetes: el plano de control y los nodos, el estado deseado y los bucles que lo mantienen, los pods, Deployments y ReplicaSets, los Services y el Ingress, la configuración y los secretos, las pruebas de vida y de disponibilidad, el escalado automático y las herramientas que empaquetan todo, Helm y Kustomize. Lo vas a ver funcionar con un orquestador pequeño, hecho en Node, que mantiene vivas réplicas reales del servicio de pedidos en tu computadora.</p></header>
+<section><h2>Por qué orquestar: muchos contenedores en muchas máquinas</h2><div class="prose"><p>El <a href="04-contenedores.html">capítulo 4</a> dejó lista la imagen <code>registro.tienda.ejemplo.com/plataforma/pedidos:1.5.0</code>. Correrla una vez es fácil. El problema empieza con las preguntas de Gonzalo Zambrano, el ingeniero de plataforma de Tienda Ejemplo. El servicio de pedidos necesita tres copias, para que la caída de una no deje sin tienda a Renata Ortiz. ¿En qué máquinas van? ¿Quién nota que una se cayó y arranca otra? ¿Cómo cambia de la 1.4.0 a la 1.5.0 sin apagar todo? ¿Y quién agrega copias el viernes de ofertas y las quita el lunes?</p><p>Con tres servidores, todo eso lo hace una persona con una lista. Con cincuenta servicios en treinta máquinas, ya no.</p></div><div class="analogia"><b>Imagínalo así</b><p>Piensa en un puerto de contenedores. Los barcos traen cajas de todos los tamaños y alguien tiene que decidir en qué muelle va cada una, mover las que estorban y reponer la grúa que se dañó. El jefe de patio tiene un plan y un equipo que corrige, todo el día, lo que se aparta de él. Un orquestador es ese jefe de patio para los contenedores de software.</p></div><div class="prose"><p>Un <b>orquestador de contenedores</b> (<i>container orchestrator</i>) es el sistema que decide dónde corre cada contenedor dentro de un grupo de máquinas, los vigila, los reemplaza cuando fallan, les da una dirección estable en la red y cambia su cantidad y su versión cuando se le pide. A ese grupo de máquinas se le llama <b>clúster</b> (<i>cluster</i>), y a cada máquina, <b>nodo</b> (<i>node</i>).</p><p>El orquestador que se volvió estándar es <b>Kubernetes</b> (del griego «timonel», abreviado <b>K8s</b>: la K, ocho letras y la s). Google lo anunció en junio de 2014, a partir de <b>Borg</b>, el gestor de clústeres que usaba por dentro y que describió en un artículo de 2015. La versión 1.0 salió en julio de 2015, como primer proyecto de la Cloud Native Computing Foundation (CNCF). En diciembre de 2026 tienen soporte la 1.35, la 1.36 y la 1.37.</p><p>Hay alternativas, como Nomad, Docker Swarm o Amazon ECS. Kubernetes se usa casi siempre como servicio administrado de una nube (Amazon EKS, Google Kubernetes Engine o Azure Kubernetes Service), tema del <a href="08-la-nube.html">capítulo 8</a>.</p><p>Un clúster de Kubernetes tiene dos partes. El <b>plano de control</b> (<i>control plane</i>) decide; los <b>nodos de trabajo</b> (<i>worker nodes</i>) ejecutan.</p><ul><li><b>kube-apiserver</b>: la única puerta. Todo, desde <code>kubectl</code> (la línea de comandos) hasta los demás componentes, habla por su API HTTP.</li><li><b>etcd</b>: la base de datos de clave y valor, consistente y replicada, donde queda guardado todo el estado del clúster. Cómo se ponen de acuerdo sus copias es tema de <a href="https://aaramirez.github.io/sistemas-distribuidos/temario.html" target="_blank" rel="noopener">«Sistemas distribuidos»</a>.</li><li><b>kube-scheduler</b>: el <b>planificador</b> (<i>scheduler</i>). Busca los pods que todavía no tienen nodo y elige uno para cada uno.</li><li><b>kube-controller-manager</b>: corre los <b>controladores</b> (<i>controllers</i>), los bucles que mantienen cada tipo de objeto en su estado deseado. Si el clúster está en una nube, el <b>cloud-controller-manager</b> habla con ella para crear balanceadores y discos.</li><li>En cada nodo, el <b>kubelet</b> se asegura de que los contenedores que le tocan estén corriendo, con un <b>entorno de ejecución de contenedores</b> (<i>container runtime</i>) como containerd o CRI-O. <b>kube-proxy</b>, opcional, mantiene las reglas de red que hacen funcionar los Services.</li></ul></div><figure class="fig fig-arquitectura" id="05-diagrama-1"><div class="lienzo"><svg viewBox="0 0 900 480" style="min-width:720px" role="img" aria-label="El plano de control y los nodos. Arriba, la franja del plano de control: kube-apiserver en el centro, unido a etcd, que guarda todo el estado, al planificador, que decide en qué nodo va cada pod, y al gestor de controladores, que revisa si se cumple lo deseado. A la izquierda, Gonzalo con kubectl apply, cuya flecha entra solo al apiserver. Abajo, tres nodos iguales, cada uno con kubelet, kube-proxy, el entorno de ejecución containerd y pods de pedidos. Las flechas de los kubelets suben al apiserver. Nota al pie: todo pasa por la API; los nodos nunca hablan con etcd.">
+<defs><marker id="m05d1-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="m05d1-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="m05d1-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="m05d1-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="m05d1-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<rect x="170" y="18" width="712" height="182" rx="12" class="d-oper"/>
+<text x="186" y="40" class="t t-xs t-b k-oper">PLANO DE CONTROL</text>
+<rect x="18" y="82" width="130" height="56" rx="8" class="caja"/>
+<text x="83.0" y="106.5" class="t t-s t-b" text-anchor="middle">Gonzalo</text>
+<text x="83.0" y="121.5" class="t t-s t-m" text-anchor="middle">kubectl apply</text>
+<rect x="420" y="66" width="190" height="66" rx="8" class="c-red"/>
+<text x="515.0" y="95.5" class="t t-s t-b k-red" text-anchor="middle">kube-apiserver</text>
+<text x="515.0" y="110.5" class="t t-s t-m" text-anchor="middle">la única puerta (API HTTP)</text>
+<rect x="196" y="134" width="180" height="50" rx="8" class="caja"/>
+<text x="286.0" y="155.5" class="t t-s t-b" text-anchor="middle">etcd</text>
+<text x="286.0" y="170.5" class="t t-s t-m" text-anchor="middle">todo el estado</text>
+<rect x="664" y="44" width="200" height="50" rx="8" class="caja"/>
+<text x="764.0" y="65.5" class="t t-s t-b" text-anchor="middle">kube-scheduler</text>
+<text x="764.0" y="80.5" class="t t-s t-m" text-anchor="middle">¿en qué nodo va cada pod?</text>
+<rect x="664" y="116" width="200" height="62" rx="8" class="caja"/>
+<text x="764.0" y="136.0" class="t t-s t-b" text-anchor="middle">kube-controller-manager</text>
+<text x="764.0" y="151.0" class="t t-s t-m" text-anchor="middle">bucles de control:</text>
+<text x="764.0" y="166.0" class="t t-s t-m" text-anchor="middle">¿se cumple lo deseado?</text>
+<path d="M148 104L418 98" class="ln" marker-end="url(#m05d1-b)" style="stroke:var(--accent)"/>
+<path d="M376 154L418 124" class="ln" marker-end="url(#m05d1-a)" marker-start="url(#m05d1-a)"/>
+<path d="M612 86L662 70" class="ln" marker-end="url(#m05d1-a)" marker-start="url(#m05d1-a)"/>
+<path d="M612 116L662 140" class="ln" marker-end="url(#m05d1-a)" marker-start="url(#m05d1-a)"/>
+<rect x="30" y="250" width="252" height="182" rx="10" class="caja"/>
+<text x="270" y="272" class="t t-b" text-anchor="end">nodo-1</text>
+<rect x="42" y="284" width="118" height="34" rx="8" class="c-tra"/>
+<text x="101.0" y="305.0" class="t t-s t-b k-tra" text-anchor="middle">kubelet</text>
+<rect x="42" y="326" width="118" height="34" rx="8" class="c-enl"/>
+<text x="101.0" y="347.0" class="t t-s t-b k-enl" text-anchor="middle">kube-proxy</text>
+<rect x="42" y="368" width="118" height="34" rx="8" class="c-fis"/>
+<text x="101.0" y="389.0" class="t t-s t-b k-fis" text-anchor="middle">containerd</text>
+<rect x="174" y="284" width="96" height="34" rx="8" class="c-apl"/>
+<text x="222.0" y="305.0" class="t t-s t-b k-apl" text-anchor="middle">pod pedidos</text>
+<rect x="174" y="328" width="96" height="34" rx="8" class="c-apl"/>
+<text x="222.0" y="349.0" class="t t-s t-b k-apl" text-anchor="middle">pod pedidos</text>
+<path d="M101 252L515 134" class="ln" marker-end="url(#m05d1-a)" marker-start="url(#m05d1-a)" style="opacity:.75"/>
+<rect x="324" y="250" width="252" height="182" rx="10" class="caja"/>
+<text x="564" y="272" class="t t-b" text-anchor="end">nodo-2</text>
+<rect x="336" y="284" width="118" height="34" rx="8" class="c-tra"/>
+<text x="395.0" y="305.0" class="t t-s t-b k-tra" text-anchor="middle">kubelet</text>
+<rect x="336" y="326" width="118" height="34" rx="8" class="c-enl"/>
+<text x="395.0" y="347.0" class="t t-s t-b k-enl" text-anchor="middle">kube-proxy</text>
+<rect x="336" y="368" width="118" height="34" rx="8" class="c-fis"/>
+<text x="395.0" y="389.0" class="t t-s t-b k-fis" text-anchor="middle">containerd</text>
+<rect x="468" y="284" width="96" height="34" rx="8" class="c-apl"/>
+<text x="516.0" y="305.0" class="t t-s t-b k-apl" text-anchor="middle">pod pedidos</text>
+<rect x="468" y="328" width="96" height="34" rx="8" class="c-apl"/>
+<text x="516.0" y="349.0" class="t t-s t-b k-apl" text-anchor="middle">pod pedidos</text>
+<rect x="468" y="372" width="96" height="34" rx="8" class="c-apl"/>
+<text x="516.0" y="393.0" class="t t-s t-b k-apl" text-anchor="middle">pod pedidos</text>
+<path d="M395 252L515 134" class="ln" marker-end="url(#m05d1-a)" marker-start="url(#m05d1-a)" style="opacity:.75"/>
+<rect x="618" y="250" width="252" height="182" rx="10" class="caja"/>
+<text x="858" y="272" class="t t-b" text-anchor="end">nodo-3</text>
+<rect x="630" y="284" width="118" height="34" rx="8" class="c-tra"/>
+<text x="689.0" y="305.0" class="t t-s t-b k-tra" text-anchor="middle">kubelet</text>
+<rect x="630" y="326" width="118" height="34" rx="8" class="c-enl"/>
+<text x="689.0" y="347.0" class="t t-s t-b k-enl" text-anchor="middle">kube-proxy</text>
+<rect x="630" y="368" width="118" height="34" rx="8" class="c-fis"/>
+<text x="689.0" y="389.0" class="t t-s t-b k-fis" text-anchor="middle">containerd</text>
+<rect x="762" y="284" width="96" height="34" rx="8" class="c-apl"/>
+<text x="810.0" y="305.0" class="t t-s t-b k-apl" text-anchor="middle">pod pedidos</text>
+<rect x="762" y="328" width="96" height="34" rx="8" class="c-apl"/>
+<text x="810.0" y="349.0" class="t t-s t-b k-apl" text-anchor="middle">pod pedidos</text>
+<path d="M689 252L515 134" class="ln" marker-end="url(#m05d1-a)" marker-start="url(#m05d1-a)" style="opacity:.75"/>
+<text x="450" y="462" class="t t-s t-m" text-anchor="middle">Los kubelets informan y reciben órdenes del apiserver: todo pasa por la API; los nodos nunca hablan con etcd.</text>
+</svg></div><figcaption><b>El plano de control y los nodos.</b> Arriba, la franja del plano de control con cuatro cajas: kube-apiserver en el centro, unido a etcd («todo el estado»), al planificador («¿en qué nodo?») y al gestor de controladores («¿se cumple lo deseado?»). A la izquierda, Gonzalo con <code>kubectl apply</code>, cuya flecha entra solo al apiserver. Abajo, tres nodos iguales, cada uno con su kubelet, kube-proxy, el entorno de ejecución (containerd) y dos o tres pods de <code>pedidos</code> dentro. Las flechas de los kubelets suben al apiserver: los nodos nunca hablan con etcd. Una nota al pie: todo pasa por la API.</figcaption></figure></section>
+<section><h2>El modelo declarativo: estado deseado y bucles de control</h2><div class="prose"><p>Hay dos formas de pedirle algo a un sistema. La <b>imperativa</b> (<i>imperative</i>) dice los pasos: «arranca un contenedor en el servidor 2; si se cae, arráncalo otra vez». La <b>declarativa</b> (<i>declarative</i>) dice el resultado: «quiero tres réplicas de la 1.4.0», y deja los pasos al sistema. Kubernetes es declarativo. Le entregas un <b>manifiesto</b> (<i>manifest</i>), un archivo YAML que describe el <b>estado deseado</b> (<i>desired state</i>), y el clúster se encarga de que el <b>estado actual</b> (<i>current state</i>) se le parezca.</p></div><div class="analogia"><b>Imagínalo así</b><p>Un termostato no sabe de calderas ni de ventanas abiertas. Sabe dos números: la temperatura que pediste y la que hay. Si hay menos, prende la calefacción; si hay más, la apaga. Y lo vuelve a mirar cada pocos segundos, para siempre. No le importa por qué bajó la temperatura: solo compara y corrige.</p></div><div class="prose"><p>Cada controlador de Kubernetes es un termostato. Corre un <b>bucle de control</b> (<i>control loop</i>), también llamado <b>bucle de reconciliación</b> (<i>reconciliation loop</i>), con tres pasos que no terminan nunca: <b>observar</b> el estado actual (pregunta a la API), <b>comparar</b> con el deseado y <b>actuar</b> para acercarlos (crear o borrar algo, también a través de la API). Si se cae un nodo, si alguien borra un pod a mano o si cambias el manifiesto, el bucle no necesita saber qué pasó: en la vuelta siguiente ve la diferencia y la corrige.</p></div><figure class="fig fig-esquema" id="05-diagrama-2"><div class="lienzo"><svg viewBox="0 0 900 440" style="min-width:720px" role="img" aria-label="El bucle de reconciliación. Tres pasos en ciclo: observar (cuántas réplicas hay y cuáles están listas), comparar (deseadas 3, listas 2: falta 1) y actuar (crear una réplica), que vuelve a observar. En el centro, el estado deseado, replicas 3 y versión 1.4.0, escrito por Gonzalo con kubectl apply, y el estado actual, tres cajitas con una tachada en naranja. A la derecha, tres cosas que pueden pasar: un nodo se apagó, alguien borró un pod, cambió el manifiesto. Todas llegan al mismo lugar: la próxima vuelta del bucle.">
+<defs><marker id="m05d2-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="m05d2-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="m05d2-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="m05d2-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="m05d2-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<rect x="300" y="20" width="240" height="58" rx="8" class="c-red"/>
+<text x="420.0" y="45.5" class="t t-s t-b k-red" text-anchor="middle">1. Observar</text>
+<text x="420.0" y="60.5" class="t t-s t-m" text-anchor="middle">¿cuántas hay y cuáles están listas?</text>
+<rect x="480" y="300" width="240" height="58" rx="8" class="c-tra"/>
+<text x="600.0" y="325.5" class="t t-s t-b k-tra" text-anchor="middle">2. Comparar</text>
+<text x="600.0" y="340.5" class="t t-s t-m" text-anchor="middle">deseadas 3, listas 2: falta 1</text>
+<rect x="120" y="300" width="240" height="58" rx="8" class="c-enl"/>
+<text x="240.0" y="325.5" class="t t-s t-b k-enl" text-anchor="middle">3. Actuar</text>
+<text x="240.0" y="340.5" class="t t-s t-m" text-anchor="middle">crear una réplica</text>
+<path d="M500 80 C 590 130, 620 220, 600 296" class="ln" marker-end="url(#m05d2-a)" style="stroke-width:2"/>
+<path d="M478 330 L 364 330" class="ln" marker-end="url(#m05d2-a)" style="stroke-width:2"/>
+<path d="M220 298 C 200 220, 240 130, 340 82" class="ln" marker-end="url(#m05d2-a)" style="stroke-width:2"/>
+<rect x="330" y="110" width="180" height="64" rx="8" class="caja"/>
+<text x="420" y="132" class="t t-s t-b" text-anchor="middle">Estado deseado</text>
+<text x="420" y="150" class="t t-s t-mono" text-anchor="middle">replicas: 3</text>
+<text x="420" y="166" class="t t-s t-mono" text-anchor="middle">version: 1.4.0</text>
+<rect x="330" y="190" width="180" height="76" rx="8" class="caja"/>
+<text x="420" y="210" class="t t-s t-b" text-anchor="middle">Estado actual</text>
+<rect x="362" y="222" width="32" height="30" rx="5" class="c-enl"/>
+<rect x="404" y="222" width="32" height="30" rx="5" class="c-enl"/>
+<rect x="446" y="222" width="32" height="30" rx="5" class="caja"/>
+<path d="M446 222 L 478 252 M478 222 L446 252" class="ln s-warm" style="stroke-width:2.2"/>
+<text x="420" y="288" class="t t-s t-m" text-anchor="middle">kubectl apply escribe el deseado</text>
+<rect x="700" y="40" width="180" height="38" rx="8" class="caja"/>
+<text x="790.0" y="63.0" class="t t-s t-b" text-anchor="middle">un nodo se apagó</text>
+<path d="M698 59L544 50" class="ln s-warm" marker-end="url(#m05d2-w)"/>
+<rect x="700" y="96" width="180" height="38" rx="8" class="caja"/>
+<text x="790.0" y="119.0" class="t t-s t-b" text-anchor="middle">alguien borró un pod</text>
+<path d="M698 115L544 56" class="ln s-warm" marker-end="url(#m05d2-w)"/>
+<rect x="700" y="152" width="180" height="38" rx="8" class="caja"/>
+<text x="790.0" y="175.0" class="t t-s t-b" text-anchor="middle">cambió el manifiesto</text>
+<path d="M698 171L544 62" class="ln s-warm" marker-end="url(#m05d2-w)"/>
+<text x="790" y="222" class="t t-s t-m" text-anchor="middle">todo llega a la</text>
+<text x="790" y="238" class="t t-s t-m" text-anchor="middle">próxima vuelta</text>
+<text x="450" y="400" class="t t-s t-m" text-anchor="middle">No importa por qué cambió el estado actual: el bucle solo compara y corrige, para siempre.</text>
+</svg></div><figcaption><b>El bucle de reconciliación.</b> Un círculo con tres flechas: «observar» (¿cuántas réplicas hay y cuáles están listas?), «comparar» (deseadas 3, listas 2: falta 1) y «actuar» (crear una réplica). En el centro, dos tarjetas: el estado deseado («replicas: 3, version: 1.4.0», escrito por Gonzalo con <code>kubectl apply</code>) y el estado actual (tres cajitas, una tachada en naranja). Afuera del círculo, tres rayos que entran: «un nodo se apagó», «alguien borró un pod», «cambió el manifiesto». Todos llegan al mismo lugar: la próxima vuelta del bucle.</figcaption></figure><div class="prose"><p>El proyecto del curso trae un orquestador pequeño que funciona así, con procesos reales en lugar de contenedores. Lee el archivo <code>cap05_kubernetes/deseado.json</code> y mantiene ese número de réplicas del servicio de pedidos como procesos de Node en los puertos 8101, 8102 y siguientes. Su «Service», en el puerto 8100, reparte las peticiones entre las réplicas listas. Las decisiones están en <code>reconciliar.mjs</code>, una función pura que recibe los dos estados y devuelve qué hacer:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">export function reconciliar(deseado, actual) {</span>
+<span class="ln">  const acciones = [];</span>
+<span class="ln">  // 1. Las muertas se retiran; su reemplazo sale del conteo.</span>
+<span class="ln">  for (const r of actual.filter((r) =&gt; r.estado === "muerta"))</span>
+<span class="ln">    acciones.push({ tipo: "retirar", id: r.id });</span>
+<span class="ln">  // 2. Misma versión: crear las que faltan o terminar las</span>
+<span class="ln">  //    que sobran (primero las que no están listas).</span>
+<span class="ln">  // 3. Otra versión: actualización gradual, con maxSurge</span>
+<span class="ln">  //    y maxUnavailable.</span>
+<span class="ln">  return { acciones, resumen };</span>
+<span class="ln">}</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><div class="tbl"><table><thead><tr><th>En Kubernetes</th><th>En el orquestador del capítulo</th></tr></thead><tbody><tr><td>El manifiesto del Deployment</td><td><code>deseado.json</code></td></tr><tr><td><code>kubectl apply -f deployment.yaml</code></td><td>Guardar el archivo: el orquestador lo vigila</td></tr><tr><td><code>kubectl get pods</code></td><td><code>node cap05_kubernetes/ver.mjs</code></td></tr><tr><td>Pod en un nodo</td><td>Proceso hijo de Node en un puerto 81xx</td></tr><tr><td>El Service y sus endpoints</td><td>El puerto 8100, que reparte por turnos entre las réplicas listas</td></tr><tr><td>Controlador de ReplicaSet y kubelet</td><td><code>reconciliar.mjs</code>, cada segundo</td></tr></tbody></table></div></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Mata una réplica y escala desde el archivo</h3></div><p>Vas a arrancar el orquestador, a matar una réplica por su PID y a pedir cinco réplicas cambiando el estado deseado. Necesitas Node 22.18 o más nuevo y el proyecto del curso (si no lo tienes, descárgalo como en la primera práctica del <a href="01-que-es-devops.html">capítulo 1</a>). Desde la carpeta <code>pedidos-devops</code>, en una terminal:</p><div class="cmds"><div class="cmd-panel" data-so="win mac linux"><div class="cmd-l"><code>node cap05_kubernetes/orquestador.mjs</code><button type="button" class="copiar">Copiar</button></div></div></div><p>En otra terminal, desde la misma carpeta (cambia <code>18328</code> por el PID de la primera fila que te muestre <code>ver.mjs</code>):</p><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>node cap05_kubernetes/ver.mjs</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>curl.exe -i http://127.0.0.1:8100/version</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>Stop-Process -Id 18328</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap05_kubernetes/ver.mjs</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>node cap05_kubernetes/ver.mjs</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>curl -i http://127.0.0.1:8100/version</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>kill 18328</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap05_kubernetes/ver.mjs</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps"><li><span>Mira cómo nacen las tres réplicas.</span></li><li><span>Repite el <code>curl</code> dos o tres veces y fíjate en la cabecera <code>x-replica</code>.</span></li><li><span>Mata la réplica y mira la primera terminal.</span></li><li><span>Abre <code>cap05_kubernetes/deseado.json</code> en tu editor, cambia <code>"replicas": 3</code> por <code>5</code> y guarda. Después vuelve a poner 3.</span></li><li><span>Deja el orquestador corriendo para la práctica siguiente, o detenlo con Ctrl+C.</span></li></ol><p><b>Qué observar:</b> las tres réplicas aparecen en los puertos 8101, 8102 y 8103 con <code>deseadas 3 · vivas 3 · listas 0</code> y, unos dos segundos después (es el <code>ARRANQUE_MS</code> de <code>deseado.json</code>), cada una anota <code>está lista: entra al Service</code>. <code>x-replica</code> cambia en cada petición: el Service reparte por turnos. Al matar la réplica, el orquestador anota <code>murió sin que nadie lo pidiera</code> y en la vuelta siguiente <code>crear pedidos-… en el puerto 8101</code>: vio 2 donde debía haber 3. En Windows el código de salida es <code>4294967295</code>, porque <code>Stop-Process</code> corta el proceso de golpe; en macOS y Linux, <code>kill</code> manda SIGTERM y la réplica anota <code>recibió SIGTERM</code>. Con 5, aparecen dos réplicas nuevas en 8104 y 8105; al volver a 3, el orquestador termina las dos más nuevas.</p></div></section>
+<section><h2>Pods, <i>Deployments</i> y <i>ReplicaSets</i></h2><div class="prose"><p>Kubernetes no maneja contenedores sueltos. Su unidad más pequeña es el <b>pod</b> (en inglés, una vaina de arvejas o un grupo de ballenas): uno o más contenedores que siempre van juntos en el mismo nodo, comparten una dirección IP y pueden compartir volúmenes. Casi siempre un pod tiene un solo contenedor, el del servicio. A veces lleva al lado uno auxiliar (un <i>sidecar</i>) que, por ejemplo, envía los logs.</p><p>Un pod es <b>efímero</b> (<i>ephemeral</i>). Si su nodo se apaga, el pod no se muda: se pierde, y otro pod igual, con otro nombre y otra IP, nace en otro nodo. Por eso nadie crea pods a mano. Se crean a través de dos objetos que se apilan:</p><ul><li>Un <b>ReplicaSet</b> mantiene un número fijo de pods iguales. Los reconoce por sus <b>etiquetas</b> (<i>labels</i>), pares de clave y valor como <code>app.kubernetes.io/name: pedidos</code>, con un <b>selector</b> (<i>selector</i>) que dice qué etiquetas busca. Si cuenta 2 y deben ser 3, crea uno a partir de su plantilla; si cuenta 4, borra uno.</li><li>Un <b>Deployment</b> maneja los ReplicaSets. Cada vez que cambias la plantilla de los pods (otra imagen, otra variable), crea un ReplicaSet nuevo y pasa los pods del viejo al nuevo de a poco. El viejo queda guardado con cero pods (10 por omisión, <code>revisionHistoryLimit</code>), y por eso <code>kubectl rollout undo</code> puede volver atrás en segundos.</li></ul><p>Este es el corazón del Deployment del servicio, en <code>cap05_kubernetes/manifiestos/base/deployment.yaml</code>:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">apiVersion: apps/v1</span>
+<span class="ln">kind: Deployment</span>
+<span class="ln">metadata:</span>
+<span class="ln">  name: pedidos</span>
+<span class="ln">  namespace: tienda</span>
+<span class="ln">spec:</span>
+<span class="ln">  replicas: 3</span>
+<span class="ln">  selector:</span>
+<span class="ln">    matchLabels:</span>
+<span class="ln">      app.kubernetes.io/name: pedidos</span>
+<span class="ln">  strategy:</span>
+<span class="ln">    type: RollingUpdate</span>
+<span class="ln">    rollingUpdate:</span>
+<span class="ln">      maxSurge: 1          # a lo sumo 1 pod de más durante una actualización</span>
+<span class="ln">      maxUnavailable: 0    # nunca menos de 3 pods disponibles</span>
+<span class="ln">  template:</span>
+<span class="ln">    metadata:</span>
+<span class="ln">      labels:</span>
+<span class="ln">        app.kubernetes.io/name: pedidos</span>
+<span class="ln">    spec:</span>
+<span class="ln">      containers:</span>
+<span class="ln">        - name: pedidos</span>
+<span class="ln">          image: registro.tienda.ejemplo.com/plataforma/pedidos:1.4.0</span>
+<span class="ln">          ports:</span>
+<span class="ln">            - name: http</span>
+<span class="ln">              containerPort: 8000</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 26 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><p>El objeto vive en el <b>espacio de nombres</b> (<i>namespace</i>) <code>tienda</code>, una carpeta lógica del clúster que agrupa los objetos de Tienda Ejemplo y permite darle permisos y cuotas propias. El selector y las etiquetas de la plantilla tienen que coincidir: así sabe el ReplicaSet cuáles pods son suyos.</p><p><code>maxSurge</code> y <code>maxUnavailable</code> gobiernan la <b>actualización gradual</b> (<i>rolling update</i>). Por omisión, los dos valen 25 %. Gonzalo prefiere 1 y 0: durante el cambio a la 1.5.0 puede haber cuatro pods, pero nunca menos de tres listos. Cuándo conviene esta estrategia y cuándo un despliegue canario o azul y verde es tema del <a href="06-entrega-continua.html">capítulo 6</a>.</p></div><figure class="fig fig-esquema" id="05-diagrama-3"><div class="lienzo"><svg viewBox="0 0 900 430" style="min-width:720px" role="img" aria-label="Deployment, ReplicaSets y pods durante el cambio a la 1.5.0. Arriba, el Deployment pedidos con replicas 3, maxSurge 1 y maxUnavailable 0. Debajo, dos filas: el ReplicaSet de la 1.4.0, revisión 1, y el de la 1.5.0, revisión 2. Cuatro columnas de pasos: antes, 3 pods viejos y ninguno nuevo; nace uno, 3 viejos y 1 nuevo arrancando, 4 en total; se va uno, 2 viejos y 1 nuevo listo; al final, 0 viejos y 3 nuevos. Debajo de cada paso, siempre 3 listos. El ReplicaSet viejo queda con 0 pods y se guarda para kubectl rollout undo.">
+<defs><marker id="m05d3-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="m05d3-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="m05d3-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="m05d3-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="m05d3-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<rect x="290" y="14" width="320" height="54" rx="8" class="c-red"/>
+<text x="450.0" y="37.5" class="t t-s t-b k-red" text-anchor="middle">Deployment pedidos</text>
+<text x="450.0" y="52.5" class="t t-s t-m" text-anchor="middle">replicas: 3 · maxSurge: 1 · maxUnavailable: 0</text>
+<rect x="20" y="140" width="170" height="54" rx="8" class="caja"/>
+<text x="105.0" y="163.5" class="t t-s t-b" text-anchor="middle">ReplicaSet 1.4.0</text>
+<text x="105.0" y="178.5" class="t t-s t-m" text-anchor="middle">revisión 1</text>
+<rect x="20" y="230" width="170" height="54" rx="8" class="c-enl"/>
+<text x="105.0" y="253.5" class="t t-s t-b k-enl" text-anchor="middle">ReplicaSet 1.5.0</text>
+<text x="105.0" y="268.5" class="t t-s t-m" text-anchor="middle">revisión 2</text>
+<path d="M290 34 H105 V138" class="ln" marker-end="url(#m05d3-a)"/>
+<path d="M290 56 H200 V257 H194" class="ln" marker-end="url(#m05d3-a)"/>
+<rect x="210" y="104" width="160" height="210" rx="10" class="caja" style="fill:none"/>
+<text x="290" y="124" class="t t-s t-b" text-anchor="middle">1. Antes</text>
+<rect x="220" y="150" width="42" height="40" rx="6" class="c-tra"/>
+<text x="241.0" y="174.0" class="t t-s t-b k-tra" text-anchor="middle">1.4</text>
+<rect x="268" y="150" width="42" height="40" rx="6" class="c-tra"/>
+<text x="289.0" y="174.0" class="t t-s t-b k-tra" text-anchor="middle">1.4</text>
+<rect x="316" y="150" width="42" height="40" rx="6" class="c-tra"/>
+<text x="337.0" y="174.0" class="t t-s t-b k-tra" text-anchor="middle">1.4</text>
+<text x="290" y="336" class="t t-s t-b" text-anchor="middle">pods 3 · listos 3</text>
+<path d="M372 210L380 210" class="ln" marker-end="url(#m05d3-a)"/>
+<rect x="382" y="104" width="160" height="210" rx="10" class="caja" style="fill:none"/>
+<text x="462" y="124" class="t t-s t-b" text-anchor="middle">2. Nace uno nuevo</text>
+<rect x="392" y="150" width="42" height="40" rx="6" class="c-tra"/>
+<text x="413.0" y="174.0" class="t t-s t-b k-tra" text-anchor="middle">1.4</text>
+<rect x="440" y="150" width="42" height="40" rx="6" class="c-tra"/>
+<text x="461.0" y="174.0" class="t t-s t-b k-tra" text-anchor="middle">1.4</text>
+<rect x="488" y="150" width="42" height="40" rx="6" class="c-tra"/>
+<text x="509.0" y="174.0" class="t t-s t-b k-tra" text-anchor="middle">1.4</text>
+<rect x="392" y="240" width="42" height="40" rx="6" class="caja" style="stroke-dasharray:4 3;stroke:var(--accent)"/>
+<text x="413.0" y="264.0" class="t t-s t-b" text-anchor="middle">1.5</text>
+<text x="462" y="298" class="t t-s t-m" text-anchor="middle">arrancando</text>
+<text x="462" y="336" class="t t-s t-b" text-anchor="middle">pods 4 · listos 3</text>
+<path d="M544 210L552 210" class="ln" marker-end="url(#m05d3-a)"/>
+<rect x="554" y="104" width="160" height="210" rx="10" class="caja" style="fill:none"/>
+<text x="634" y="124" class="t t-s t-b" text-anchor="middle">3. Se va uno viejo</text>
+<rect x="564" y="150" width="42" height="40" rx="6" class="c-tra"/>
+<text x="585.0" y="174.0" class="t t-s t-b k-tra" text-anchor="middle">1.4</text>
+<rect x="612" y="150" width="42" height="40" rx="6" class="c-tra"/>
+<text x="633.0" y="174.0" class="t t-s t-b k-tra" text-anchor="middle">1.4</text>
+<rect x="564" y="240" width="42" height="40" rx="6" class="c-enl"/>
+<text x="585.0" y="264.0" class="t t-s t-b k-enl" text-anchor="middle">1.5</text>
+<text x="634" y="336" class="t t-s t-b" text-anchor="middle">pods 3 · listos 3</text>
+<path d="M716 210L724 210" class="ln" marker-end="url(#m05d3-a)"/>
+<rect x="726" y="104" width="160" height="210" rx="10" class="caja" style="fill:none"/>
+<text x="806" y="124" class="t t-s t-b" text-anchor="middle">4. Al final</text>
+<rect x="736" y="240" width="42" height="40" rx="6" class="c-enl"/>
+<text x="757.0" y="264.0" class="t t-s t-b k-enl" text-anchor="middle">1.5</text>
+<rect x="784" y="240" width="42" height="40" rx="6" class="c-enl"/>
+<text x="805.0" y="264.0" class="t t-s t-b k-enl" text-anchor="middle">1.5</text>
+<rect x="832" y="240" width="42" height="40" rx="6" class="c-enl"/>
+<text x="853.0" y="264.0" class="t t-s t-b k-enl" text-anchor="middle">1.5</text>
+<text x="806" y="336" class="t t-s t-b" text-anchor="middle">pods 3 · listos 3</text>
+<text x="888" y="360" class="t t-s t-m" text-anchor="end">(entre 3 y 4 se repiten los pasos 2 y 3)</text>
+<rect x="20" y="374" width="860" height="40" rx="8" class="caja" style="fill:var(--paper)"/>
+<text x="450" y="398" class="t t-s" text-anchor="middle">El ReplicaSet viejo queda con 0 pods: se guarda (10 revisiones por omisión) para kubectl rollout undo.</text>
+</svg></div><figcaption><b>Deployment, ReplicaSets y pods durante el cambio a la 1.5.0.</b> Arriba, el Deployment <code>pedidos</code> («replicas: 3, maxSurge 1, maxUnavailable 0»). Debajo, dos ReplicaSets: el de la plantilla 1.4.0 (revisión 1) y el de la 1.5.0 (revisión 2). Cuatro columnas de izquierda a derecha muestran los pasos: 3 pods viejos y 0 nuevos; 3 viejos y 1 nuevo arrancando (4 en total, el tope); 2 viejos y 1 nuevo listo; y al final 0 viejos y 3 nuevos. Debajo de cada columna, «listos: 3». El ReplicaSet viejo queda gris con 0 pods y la nota «se guarda para <code>kubectl rollout undo</code>».</figcaption></figure><div class="prose"><p>Hay otros controladores para otras formas de trabajo. Un <b>StatefulSet</b> da a cada pod un nombre y un disco que no cambian, para bases de datos. Un <b>DaemonSet</b> pone un pod en cada nodo, para agentes de logs o de monitoreo. Un <b>Job</b> corre algo hasta que termina, y un <b>CronJob</b> lo repite con horario. El servicio de pedidos no guarda estado en memoria, como pedía el <a href="https://aaramirez.github.io/backend/22-resiliencia.html" target="_blank" rel="noopener">capítulo 22 de Backend y APIs</a>, y por eso le basta un Deployment.</p><p>¿Qué pasa cuando se apaga un nodo entero? El kubelet de ese nodo deja de reportarse y el plano de control marca el nodo como no listo. Pero no mueve sus pods enseguida: por omisión, los pods siguen asignados a ese nodo 5 minutos, por si el problema era una falla corta de red. Después se desalojan, el ReplicaSet ve que le faltan pods y el planificador los pone en los nodos que quedan, si hay espacio. Si no hay espacio, los pods nuevos quedan <b>pendientes</b> (<i>Pending</i>) hasta que alguien agregue capacidad.</p></div><div class="lab" id="05-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Un clúster simulado que se autorrepara: apaga nodos y pods y mira cómo vuelve al estado deseado</h3></div><p class="hint">Tres nodos con espacio para cuatro pods cada uno. Elige cuántas réplicas de <code>pedidos</code> quieres, toca un pod para borrarlo o apaga un nodo, y avanza el bucle paso a paso o en automático. Mira el registro de cada vuelta (observar, comparar, actuar) y lo que pasa si apagas el bucle de control o te quedas sin espacio.</p><style>
+[id="05-lab-1"] .k5a-nodos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+[id="05-lab-1"] .k5a-nodo{border:1.5px solid var(--line);border-radius:10px;padding:8px;background:var(--card);display:grid;gap:6px;min-width:0}
+[id="05-lab-1"] .k5a-nodo.caido{border-style:dashed;border-color:var(--warm);background:var(--warm-soft)}
+[id="05-lab-1"] .k5a-cab{display:flex;justify-content:space-between;align-items:center;gap:4px;flex-wrap:wrap;font:700 .8rem var(--f-display)}
+[id="05-lab-1"] .k5a-cab small{font-weight:500;color:var(--muted)}
+[id="05-lab-1"] .k5a-nodo.caido .k5a-cab small{color:var(--warm)}
+[id="05-lab-1"] .k5a-cab button{padding:3px 7px;font-size:.72rem}
+[id="05-lab-1"] .k5a-ranuras{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+[id="05-lab-1"] .k5a-ranura{min-height:44px;border:1px dashed var(--line);border-radius:7px;display:grid}
+[id="05-lab-1"] .k5a-pod{all:unset;box-sizing:border-box;cursor:pointer;border-radius:7px;padding:4px 5px;font:600 .68rem/1.25 var(--f-mono);display:grid;align-content:center;text-align:center;word-break:break-all;border:1.5px solid var(--good);background:var(--good-soft);color:var(--ink)}
+[id="05-lab-1"] .k5a-pod:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+[id="05-lab-1"] .k5a-pod small{font:500 .62rem var(--f-display);color:var(--muted)}
+[id="05-lab-1"] .k5a-pod.arrancando{border-style:dashed;border-color:var(--accent);background:var(--accent-soft)}
+[id="05-lab-1"] .k5a-pod.desconocido{border-color:var(--muted);background:var(--paper);opacity:.75}
+[id="05-lab-1"] .k5a-pod.nuevo{box-shadow:0 0 0 2px var(--accent)}
+[id="05-lab-1"] .k5a-pend{border:1.5px dashed var(--warm);border-radius:10px;padding:6px 8px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;font:600 .78rem var(--f-display);color:var(--warm);min-height:38px}
+[id="05-lab-1"] .k5a-pend .k5a-pod{border-color:var(--warm);background:var(--warm-soft);min-width:86px}
+[id="05-lab-1"] .k5a-reg{margin:0;padding-left:1.2em;font:400 .84rem/1.5 var(--f-body)}
+[id="05-lab-1"] .k5a-reg b{font-family:var(--f-display)}
+[id="05-lab-1"] .k5a-check{display:flex;gap:6px;align-items:center;font:500 .86rem var(--f-display)}
+@media (max-width:460px){[id="05-lab-1"] .k5a-ranuras{grid-template-columns:minmax(0,1fr)}}
+</style>
+<p class="hint">Simulación con reglas fijas: cada nodo tiene espacio para 4 pods, una réplica tarda una vuelta en estar lista y un nodo apagado conserva sus pods 2 vueltas antes de que se desalojen (en un clúster real, 5 minutos por omisión). Los nombres salen de una semilla fija.</p>
+<div class="ctls">
+  <label class="ctl">Réplicas deseadas <output id="k5a-n-o">3</output><input type="range" id="k5a-n" min="0" max="9" step="1" value="3"></label>
+  <label class="k5a-check"><input type="checkbox" id="k5a-bucle" checked> Bucle de control encendido</label>
+</div>
+<div class="btns">
+  <button type="button" class="primary" id="k5a-paso">Una vuelta del bucle</button>
+  <button type="button" id="k5a-auto" aria-pressed="false">Automático</button>
+  <button type="button" id="k5a-reset">Empezar de nuevo</button>
+</div>
+<div class="k5a-nodos" id="k5a-nodos" aria-label="Los tres nodos del clúster"></div>
+<div class="k5a-pend" id="k5a-pend" aria-label="Pods pendientes, sin nodo"></div>
+<p class="hint" style="margin:0">Toca un pod para borrarlo (como <code>kubectl delete pod</code>).</p>
+<div class="readout" id="k5a-out" aria-live="polite"></div>
+<ol class="k5a-reg" id="k5a-reg" aria-label="Lo que hizo la última vuelta"></ol></div></section>
+<section><h2>Servicios, <i>Ingress</i> y el descubrimiento de servicios</h2><div class="prose"><p>Los pods van y vienen, y con ellos sus direcciones IP. El panel de Olga Montoya no puede llamar a la 10.244.1.7, que mañana será de otro pod. Necesita un nombre que no cambie.</p></div><div class="analogia"><b>Imagínalo así</b><p>Un restaurante grande tiene un solo número de teléfono. No importa qué mesero esté de turno ni cuántos haya: llamas al mismo número y alguien atiende. El conmutador sabe quién está disponible y te pasa con él. Si un mesero se va a casa, el número sigue siendo el mismo.</p></div><div class="prose"><p>Un <b>Service</b> es ese número fijo. Tiene un nombre, una IP virtual estable y un selector de etiquetas. El plano de control busca sin parar los pods que cumplen el selector <b>y están listos</b>, y anota sus direcciones en las <b>EndpointSlices</b> del Service. kube-proxy, en cada nodo, convierte eso en reglas de red que reparten las conexiones entre esos pods. El Service de pedidos, en <code>manifiestos/base/service.yaml</code>:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">apiVersion: v1</span>
+<span class="ln">kind: Service</span>
+<span class="ln">metadata:</span>
+<span class="ln">  name: pedidos</span>
+<span class="ln">  namespace: tienda</span>
+<span class="ln">spec:</span>
+<span class="ln">  type: ClusterIP</span>
+<span class="ln">  selector:</span>
+<span class="ln">    app.kubernetes.io/name: pedidos</span>
+<span class="ln">  ports:</span>
+<span class="ln">    - name: http</span>
+<span class="ln">      port: 80</span>
+<span class="ln">      targetPort: http   # el puerto que el contenedor llamó «http», el 8000</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>El <b>descubrimiento de servicios</b> (<i>service discovery</i>), cómo encuentra un programa a otro, se resuelve con DNS: el clúster tiene su propio servidor DNS, y el Service queda en <code>pedidos.tienda.svc.cluster.local</code>. Desde otro pod del mismo espacio de nombres basta con <code>http://pedidos</code>. Cómo funciona el DNS por debajo está en <a href="https://aaramirez.github.io/telco/" target="_blank" rel="noopener">«Cómo funciona un telco»</a> y en <a href="https://aaramirez.github.io/redes-de-computadoras/temario.html" target="_blank" rel="noopener">«Redes de computadoras»</a>, y los algoritmos de un balanceador de carga, en el <a href="https://aaramirez.github.io/backend/22-resiliencia.html" target="_blank" rel="noopener">capítulo 22 de Backend y APIs</a>.</p><p>Un Service tiene cuatro tipos:</p><ul><li><b>ClusterIP</b>, el de omisión: solo se alcanza desde dentro del clúster.</li><li><b>NodePort</b>: abre el mismo puerto en todos los nodos.</li><li><b>LoadBalancer</b>: pide a la nube un balanceador externo con su IP pública.</li><li><b>ExternalName</b>: es solo un alias de DNS hacia un nombre de afuera.</li></ul><p>Para el tráfico HTTP que llega de Internet se usa algo más fino: un <b>Ingress</b>, una regla que dice «lo que llegue a <code>www.tienda.ejemplo.com</code> con una ruta que empiece en <code>/api</code> va al Service <code>pedidos</code>», con su certificado TLS. El Ingress es solo la regla. Quien la cumple es un <b>controlador de Ingress</b> (<i>ingress controller</i>) instalado en el clúster, uno de varios del mercado.</p></div><figure class="fig fig-arquitectura" id="05-diagrama-4"><div class="lienzo"><svg viewBox="0 0 900 440" style="min-width:720px" role="img" aria-label="De Internet al pod. En la franja de Internet, Renata con la app y Olga con el panel piden https://www.tienda.ejemplo.com/api/v1/pedidos. En la franja del clúster, el controlador de Ingress aplica la regla host www.tienda.ejemplo.com, prefijo /api, hacia pedidos puerto 80. La flecha llega al Service pedidos, de tipo ClusterIP, con el nombre pedidos.tienda.svc.cluster.local y su EndpointSlice con dos direcciones. A la derecha, tres pods: dos listos, unidos al Service, y uno arrancando, sin flecha, que no está en los endpoints hasta pasar /salud/lista. Abajo, la alternativa: Gateway y HTTPRoute.">
+<defs><marker id="m05d4-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="m05d4-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="m05d4-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="m05d4-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="m05d4-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<rect x="14" y="14" width="190" height="350" rx="12" class="d-inet"/>
+<text x="30" y="36" class="t t-xs t-b k-inet">INTERNET</text>
+<rect x="30" y="90" width="158" height="50" rx="8" class="caja"/>
+<text x="109.0" y="111.5" class="t t-s t-b" text-anchor="middle">Renata</text>
+<text x="109.0" y="126.5" class="t t-s t-m" text-anchor="middle">la app</text>
+<rect x="30" y="200" width="158" height="50" rx="8" class="caja"/>
+<text x="109.0" y="221.5" class="t t-s t-b" text-anchor="middle">Olga</text>
+<text x="109.0" y="236.5" class="t t-s t-m" text-anchor="middle">el panel</text>
+<text x="109" y="290" class="t t-s t-mono" text-anchor="middle">GET /api/v1/pedidos</text>
+<text x="109" y="306" class="t t-s t-mono" text-anchor="middle">www.tienda.ejemplo.com</text>
+<rect x="220" y="14" width="666" height="350" rx="12" class="d-oper"/>
+<text x="236" y="36" class="t t-xs t-b k-oper">CLÚSTER · espacio de nombres tienda</text>
+<rect x="236" y="120" width="190" height="96" rx="8" class="caja"/>
+<text x="331.0" y="149.5" class="t t-s t-b" text-anchor="middle">Controlador de Ingress</text>
+<text x="331.0" y="164.5" class="t t-s t-m" text-anchor="middle">regla del Ingress:</text>
+<text x="331.0" y="179.5" class="t t-s t-m" text-anchor="middle">host www.tienda.ejemplo.com</text>
+<text x="331.0" y="194.5" class="t t-s t-m" text-anchor="middle">prefijo /api → pedidos:80</text>
+<path d="M190 115L234 150" class="ln" marker-end="url(#m05d4-a)"/>
+<path d="M190 225L234 190" class="ln" marker-end="url(#m05d4-a)"/>
+<rect x="470" y="120" width="180" height="60" rx="8" class="c-red"/>
+<text x="560.0" y="146.5" class="t t-s t-b k-red" text-anchor="middle">Service pedidos</text>
+<text x="560.0" y="161.5" class="t t-s t-m" text-anchor="middle">ClusterIP · puerto 80</text>
+<text x="560" y="198" class="t t-s t-mono" text-anchor="middle">pedidos.tienda.svc.cluster.local</text>
+<path d="M428 160L468 152" class="ln" marker-end="url(#m05d4-a)"/>
+<rect x="470" y="222" width="180" height="72" rx="8" class="caja"/>
+<text x="560.0" y="247.0" class="t t-s t-b" text-anchor="middle">EndpointSlice</text>
+<text x="560.0" y="262.0" class="t t-s t-m" text-anchor="middle">10.244.1.7:8000</text>
+<text x="560.0" y="277.0" class="t t-s t-m" text-anchor="middle">10.244.2.4:8000</text>
+<rect x="716" y="70" width="150" height="50" rx="8" class="c-enl"/>
+<text x="791.0" y="91.5" class="t t-s t-b k-enl" text-anchor="middle">pod pedidos</text>
+<text x="791.0" y="106.5" class="t t-s t-m" text-anchor="middle">listo</text>
+<rect x="716" y="150" width="150" height="50" rx="8" class="c-enl"/>
+<text x="791.0" y="171.5" class="t t-s t-b k-enl" text-anchor="middle">pod pedidos</text>
+<text x="791.0" y="186.5" class="t t-s t-m" text-anchor="middle">listo</text>
+<rect x="716" y="236" width="150" height="50" rx="8" class="caja" style="stroke-dasharray:4 3"/>
+<text x="791.0" y="257.5" class="t t-s t-b" text-anchor="middle">pod pedidos</text>
+<text x="791.0" y="272.5" class="t t-s t-m" text-anchor="middle">arrancando</text>
+<path d="M652 140L714 98" class="ln" marker-end="url(#m05d4-g)" style="stroke:var(--good)"/>
+<path d="M652 158L714 172" class="ln" marker-end="url(#m05d4-g)" style="stroke:var(--good)"/>
+<text x="791" y="308" class="t t-s t-m" text-anchor="middle">no está en los endpoints</text>
+<text x="791" y="324" class="t t-s t-m" text-anchor="middle">hasta pasar /salud/lista</text>
+<rect x="14" y="380" width="872" height="46" rx="8" class="caja" style="fill:var(--paper)"/>
+<text x="450" y="400" class="t t-s t-b" text-anchor="middle">Alternativa que recomienda hoy el proyecto: la Gateway API.</text>
+<text x="450" y="417" class="t t-s t-m" text-anchor="middle">Gateway (la puerta, del equipo de plataforma) + HTTPRoute (la regla, del equipo del servicio)</text>
+</svg></div><figcaption><b>De Internet al pod: Ingress, Service y EndpointSlices.</b> A la izquierda, en la franja de Internet, Renata con la app y Olga con el panel piden <code>/api/v1/pedidos</code> a <code>www.tienda.ejemplo.com</code>. En la franja del clúster, el controlador de Ingress aplica la regla «host www.tienda.ejemplo.com, prefijo /api → pedidos:80». La flecha llega al Service <code>pedidos</code> (ClusterIP, con el nombre <code>pedidos.tienda.svc.cluster.local</code>), que tiene al lado su EndpointSlice con tres direcciones. Tres pods a la derecha: dos listos, unidos al Service, y uno «arrancando», gris y sin flecha, con la nota «no está en los endpoints hasta pasar /salud/lista». Abajo, en gris, la alternativa: Gateway y HTTPRoute.</figcaption></figure><div class="prose"><p>Un dato de vigencia: el proyecto Kubernetes congeló la API de Ingress. Sigue siendo estable y no se va a retirar, pero ya no recibe cambios, y la documentación recomienda su sucesora, la <b>Gateway API</b>, que separa la puerta (el <i>Gateway</i>, a cargo del equipo de plataforma) de las reglas (las <i>HTTPRoute</i>, a cargo de cada equipo de servicio). Además, en marzo de 2026 se retiró Ingress NGINX, uno de los controladores más usados. La carpeta <code>manifiestos/extra/httproute.yaml</code> trae la misma regla escrita para la Gateway API.</p><p>El orquestador del capítulo hace un Service en pequeño: el puerto 8100 reparte las peticiones por turnos solo entre las réplicas que respondieron 200 en <code>/salud/lista</code>, y agrega la cabecera <code>x-replica</code> para que veas quién atendió.</p></div></section>
+<section><h2>Configuración y secretos: <i>ConfigMaps</i>, <i>Secrets</i> y un gestor de secretos con rotación</h2><div class="prose"><p>La misma imagen corre en <code>desarrollo</code>, <code>pruebas</code>, <code>preproduccion</code> y <code>produccion</code>. Lo que cambia entre ambientes no va dentro de la imagen: va en la configuración que se le entrega al arrancar. Es el factor III, «Configuración», de <i>The Twelve-Factor App</i>: guardar la configuración en el entorno.</p><p>Un <b>ConfigMap</b> guarda configuración que no es secreta, en pares de clave y valor, hasta 1 MiB. El Deployment la entrega al contenedor como variables de entorno (<code>envFrom</code>) o como archivos montados. Cuidado con un detalle: las variables de entorno se leen al arrancar. Si cambias el ConfigMap, los pods que ya corren no se enteran hasta que se reinician, por ejemplo con <code>kubectl rollout restart deployment/pedidos -n tienda</code>. Los archivos montados, en cambio, se actualizan solos al rato.</p><p>Un <b>Secret</b> tiene la misma forma y está pensado para contraseñas, tokens y certificados. Pero hay que saber lo que no hace. Sus valores van en <b>base64</b>, que es una codificación, no un cifrado: cualquiera la deshace. La documentación de Kubernetes lo dice sin rodeos: por omisión, los Secrets quedan sin cifrar en etcd, y quien puede crear un pod en un espacio de nombres puede leer todos los Secrets de ese espacio. Para usarlos bien recomienda, como mínimo:</p><ol class="steps"><li><span>activar el <b>cifrado en reposo</b> (<i>encryption at rest</i>) de los Secrets;</span></li><li><span>dar permisos de mínimo privilegio con <b>RBAC</b> (<i>Role-Based Access Control</i>, control de acceso basado en roles);</span></li><li><span>entregar cada secreto solo a los contenedores que lo usan;</span></li><li><span>considerar un almacén de secretos externo.</span></li></ol><p>El Secret de ejemplo del proyecto (<code>manifiestos/extra/secret-ejemplo.yaml</code>) lleva un valor obviamente falso, <code>secreto-de-ejemplo-no-usar-en-produccion</code>. Un Secret de verdad nunca se guarda en el repositorio.</p><p>En producción, el secreto vive en un <b>gestor de secretos</b> (<i>secrets manager</i>): HashiCorp Vault, AWS Secrets Manager, Google Secret Manager o Azure Key Vault, por ejemplo. El gestor guarda las versiones, registra quién leyó qué y puede <b>rotar</b> (<i>rotate</i>) la clave: crear una nueva cada cierto tiempo y retirar la anterior. Para que el clúster se entere, un operador como <b>External Secrets Operator</b> lee el gestor y escribe el Secret de Kubernetes, y lo vuelve a leer cada cierto tiempo (<code>refreshInterval</code>). El <b>Secrets Store CSI Driver</b> hace algo parecido, montando el secreto como archivo.</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">apiVersion: external-secrets.io/v1</span>
+<span class="ln">kind: ExternalSecret</span>
+<span class="ln">metadata:</span>
+<span class="ln">  name: pedidos-secretos</span>
+<span class="ln">  namespace: tienda</span>
+<span class="ln">spec:</span>
+<span class="ln">  refreshInterval: 1h            # vuelve a leer el gestor cada hora</span>
+<span class="ln">  secretStoreRef:</span>
+<span class="ln">    kind: SecretStore</span>
+<span class="ln">    name: gestor-de-secretos</span>
+<span class="ln">  target:</span>
+<span class="ln">    name: pedidos-secretos       # el Secret de Kubernetes que crea y mantiene</span>
+<span class="ln">  data:</span>
+<span class="ln">    - secretKey: BASE_DATOS_URL</span>
+<span class="ln">      remoteRef:</span>
+<span class="ln">        key: tienda/pedidos/base-de-datos</span>
+<span class="ln">        property: url</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div></div><figure class="fig fig-flujo" id="05-diagrama-5"><div class="lienzo"><svg viewBox="0 0 940 440" style="min-width:760px" role="img" aria-label="Una rotación de la clave de la base de datos, sin cortar el servicio. Cinco participantes: el gestor de secretos, la base de datos, External Secrets Operator, el Secret pedidos-secretos y los pods de pedidos. Uno: el gestor crea la clave nueva v2 en la base; la v1 sigue valiendo. Dos: en su próxima lectura, cada hora, el operador trae la v2. Tres: el operador actualiza el Secret. Cuatro: un reinicio gradual crea pods que leen la v2 al arrancar; los viejos siguen con la v1 hasta que terminan. Cinco: cuando no queda ningún pod con la v1, el gestor la revoca en la base. A la derecha, una barra: las dos claves valen a la vez entre el paso uno y el cinco.">
+<defs><marker id="m05d5-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="m05d5-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="m05d5-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="m05d5-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="m05d5-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<rect x="13" y="14" width="144" height="40" rx="8" class="d-sis"/>
+<text x="85.0" y="38.0" class="t t-s t-b k-sis" text-anchor="middle">gestor de secretos</text>
+<path d="M85 54V400" class="vida"/>
+<rect x="173" y="14" width="144" height="40" rx="8" class="caja"/>
+<text x="245.0" y="38.0" class="t t-s t-b" text-anchor="middle">base de datos</text>
+<path d="M245 54V400" class="vida"/>
+<rect x="333" y="14" width="144" height="40" rx="8" class="c-tra"/>
+<text x="405.0" y="38.0" class="t t-s t-b k-tra" text-anchor="middle">External Secrets</text>
+<path d="M405 54V400" class="vida"/>
+<rect x="493" y="14" width="144" height="40" rx="8" class="c-red"/>
+<text x="565.0" y="38.0" class="t t-s t-b k-red" text-anchor="middle">Secret</text>
+<path d="M565 54V400" class="vida"/>
+<rect x="653" y="14" width="144" height="40" rx="8" class="c-apl"/>
+<text x="725.0" y="38.0" class="t t-s t-b k-apl" text-anchor="middle">pods de pedidos</text>
+<path d="M725 54V400" class="vida"/>
+<text x="565" y="68" class="t t-s t-mono" text-anchor="middle">pedidos-secretos</text>
+<path d="M85 112L243 112" class="ln" marker-end="url(#m05d5-a)"/>
+<text x="93" y="89" class="t t-s">① crea la clave v2;</text>
+<text x="93" y="104" class="t t-s">la v1 sigue valiendo</text>
+<path d="M405 170L87 170" class="ln" marker-end="url(#m05d5-b)" style="stroke:var(--accent)"/>
+<text x="95" y="162" class="t t-s">② cada hora: ¿hay versión nueva? → v2</text>
+<path d="M405 228L563 228" class="ln" marker-end="url(#m05d5-a)"/>
+<text x="413" y="205" class="t t-s">③ actualiza el</text>
+<text x="413" y="220" class="t t-s">Secret con v2</text>
+<path d="M565 290L723 290" class="ln" marker-end="url(#m05d5-a)"/>
+<text x="573" y="267" class="t t-s">④ rollout restart: los</text>
+<text x="573" y="282" class="t t-s">pods nuevos leen v2</text>
+<text x="733" y="312" class="t t-s t-m">los viejos siguen con</text>
+<text x="733" y="327" class="t t-s t-m">la v1 hasta terminar</text>
+<path d="M85 374L243 374" class="ln s-warm" marker-end="url(#m05d5-w)"/>
+<text x="93" y="351" class="t t-s">⑤ ya no hay pods con la v1:</text>
+<text x="93" y="366" class="t t-s">revoca la v1 en la base</text>
+<rect x="860" y="100" width="16" height="280" rx="4" class="c-enl"/>
+<text x="884" y="210" class="t t-s t-b k-enl">las dos</text>
+<text x="884" y="226" class="t t-s t-b k-enl">claves</text>
+<text x="884" y="242" class="t t-s t-b k-enl">valen a</text>
+<text x="884" y="258" class="t t-s t-b k-enl">la vez</text>
+</svg></div><figcaption><b>Una rotación de la clave de la base de datos, sin cortar el servicio.</b> Cinco participantes: el gestor de secretos, la base de datos, External Secrets Operator, el Secret <code>pedidos-secretos</code> y los pods de <code>pedidos</code>. ① El gestor crea la clave nueva y la da de alta en la base; la vieja sigue valiendo. ② En su próxima lectura (cada hora), el operador trae la versión nueva. ③ El operador actualiza el Secret. ④ Un reinicio gradual (<code>kubectl rollout restart</code>) crea pods que leen la clave nueva al arrancar; los viejos siguen con la anterior hasta que terminan. ⑤ Cuando no queda ningún pod con la vieja, el gestor la revoca en la base. A la derecha, una barra: «las dos claves valen a la vez» entre ① y ⑤.</figcaption></figure><div class="prose"><p>La clave de una rotación sin cortes está en el diagrama: durante un rato valen las dos claves. Si el gestor revocara la vieja antes de que todos los pods tengan la nueva, los pods viejos fallarían. Cómo funcionan el cifrado y las claves por dentro es tema de <a href="https://aaramirez.github.io/criptografia/temario.html" target="_blank" rel="noopener">«Criptografía»</a>.</p></div></section>
+<section><h2>Pruebas de vida y de disponibilidad (<i>probes</i>)</h2><div class="prose"><p>Que el proceso exista no quiere decir que funcione: puede estar arrancando o trabado, vivo pero sin responder. Kubernetes lo averigua con <b>sondas</b> (<i>probes</i>): el kubelet le hace una pregunta al contenedor cada cierto tiempo, por ejemplo un <code>GET</code> HTTP, y cuenta como éxito cualquier respuesta entre 200 y 399.</p></div><div class="analogia"><b>Imagínalo así</b><p>En un restaurante, el jefe de sala hace dos preguntas distintas. A un mesero que no se mueve le pregunta «¿estás bien?»: si no contesta, hay que reemplazarlo. A uno que está ocupado le pregunta «¿puedes tomar una mesa más?»: si dice que no, no se le asignan mesas nuevas, pero nadie lo manda a casa.</p></div><div class="prose"><p>Hay tres sondas, y cada una tiene su consecuencia:</p><ul><li><b>De inicio</b> (<i>startupProbe</i>): mientras no tiene éxito, no corren las otras dos. Sirve para servicios que tardan en arrancar. Si se agota, el kubelet mata el contenedor.</li><li><b>De vida</b> (<i>livenessProbe</i>): «¿estás bien?». Si falla más veces seguidas que su <code>failureThreshold</code> (3 por omisión), el kubelet <b>reinicia el contenedor</b>.</li><li><b>De disponibilidad</b> (<i>readinessProbe</i>): «¿puedes atender?». Corre durante toda la vida del pod. Si falla, el pod <b>sale de las EndpointSlices</b> de sus Services y deja de recibir tráfico, pero no se reinicia.</li></ul><p>El servicio de pedidos se escribió para esto. <code>/salud/vida</code> responde 200 si el proceso responde. <code>/salud/lista</code> responde 200 solo si puede atender, y 503 mientras arranca (la variable <code>ARRANQUE_MS</code> simula un arranque lento) o mientras se apaga.</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">startupProbe:                # hasta 60 s para arrancar</span>
+<span class="ln">  httpGet: { path: /salud/vida, port: http }</span>
+<span class="ln">  periodSeconds: 2</span>
+<span class="ln">  failureThreshold: 30</span>
+<span class="ln">livenessProbe:               # 3 fallos seguidos: reiniciar</span>
+<span class="ln">  httpGet: { path: /salud/vida, port: http }</span>
+<span class="ln">  periodSeconds: 10</span>
+<span class="ln">readinessProbe:              # si falla, sale del Service</span>
+<span class="ln">  httpGet: { path: /salud/lista, port: http }</span>
+<span class="ln">  periodSeconds: 5</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>El error más común es poner en la prueba de vida algo ajeno al contenedor, como «¿responde la base de datos?». Si la base se pone lenta, el kubelet reinicia todas las réplicas a la vez, y reiniciar no arregla nada. La prueba de vida pregunta solo por el propio proceso.</p><p>Las sondas también hacen posible un <b>apagado ordenado</b> (<i>graceful shutdown</i>). Cuando Kubernetes termina un pod (porque sobra, por una actualización o porque se vacía el nodo), lo saca de los endpoints y manda la señal <b>SIGTERM</b> al proceso principal de cada contenedor. El proceso tiene un plazo de gracia, 30 segundos por omisión (<code>terminationGracePeriodSeconds</code>), para terminar lo que atiende y salir. Si no sale, recibe <b>SIGKILL</b>, que no se puede atrapar. El servicio de pedidos, al recibir SIGTERM, deja de estar listo, termina lo que atiende y sale con código 0.</p></div><figure class="fig fig-flujo" id="05-diagrama-6"><div class="lienzo"><svg viewBox="0 0 900 560" style="min-width:740px" role="img" aria-label="La vida de un pod de pedidos. Participantes: el kubelet, el contenedor, el Service con sus EndpointSlices y un cliente. Arranque: uno, el kubelet arranca el contenedor; dos, sondas de inicio a /salud/vida cada 2 segundos hasta el primer 200; tres, /salud/lista responde 503 mientras arranca; cuatro, cuando responde 200, el pod entra a los endpoints; cinco, el cliente recibe respuestas. Vida: seis, /salud/vida cada 10 segundos, y tres fallos seguidos provocan un reinicio. Apagado: siete, el pod sale de los endpoints y el kubelet manda SIGTERM; ocho, /salud/lista pasa a 503 y el servicio termina lo que atiende; nueve, sale con código 0; si pasan 30 segundos, SIGKILL.">
+<defs><marker id="m05d6-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="m05d6-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="m05d6-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="m05d6-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="m05d6-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<rect x="20" y="14" width="160" height="40" rx="8" class="c-tra"/>
+<text x="100.0" y="38.0" class="t t-s t-b k-tra" text-anchor="middle">kubelet</text>
+<path d="M100 54V530" class="vida"/>
+<rect x="240" y="14" width="160" height="40" rx="8" class="c-apl"/>
+<text x="320.0" y="38.0" class="t t-s t-b k-apl" text-anchor="middle">contenedor pedidos</text>
+<path d="M320 54V530" class="vida"/>
+<rect x="460" y="14" width="160" height="40" rx="8" class="c-red"/>
+<text x="540.0" y="38.0" class="t t-s t-b k-red" text-anchor="middle">Service (endpoints)</text>
+<path d="M540 54V530" class="vida"/>
+<rect x="640" y="14" width="160" height="40" rx="8" class="caja"/>
+<text x="720.0" y="38.0" class="t t-s t-b" text-anchor="middle">cliente</text>
+<path d="M720 54V530" class="vida"/>
+<path d="M100 86L318 86" class="ln" marker-end="url(#m05d6-a)"/>
+<text x="108" y="79" class="t t-s">① arranca el contenedor</text>
+<path d="M100 126L318 126" class="ln" marker-end="url(#m05d6-a)"/>
+<text x="108" y="119" class="t t-s">② GET /salud/vida cada 2 s</text>
+<path d="M320 146L102 146" class="ln" marker-end="url(#m05d6-g)" style="stroke:var(--good);stroke-dasharray:5 4"/>
+<text x="110" y="139" class="t t-s">200: arrancó (sonda de inicio)</text>
+<path d="M100 184L318 184" class="ln" marker-end="url(#m05d6-a)"/>
+<text x="108" y="177" class="t t-s">③ GET /salud/lista</text>
+<path d="M320 204L102 204" class="ln s-warm" marker-end="url(#m05d6-w)" style="stroke-dasharray:5 4"/>
+<text x="110" y="197" class="t t-s">503 arrancando</text>
+<path d="M100 240L318 240" class="ln" marker-end="url(#m05d6-a)"/>
+<text x="108" y="233" class="t t-s">GET /salud/lista</text>
+<path d="M320 260L102 260" class="ln" marker-end="url(#m05d6-g)" style="stroke:var(--good);stroke-dasharray:5 4"/>
+<text x="110" y="253" class="t t-s">200 listo</text>
+<path d="M100 292L538 292" class="ln" marker-end="url(#m05d6-b)" style="stroke:var(--accent)"/>
+<text x="108" y="285" class="t t-s">④ listo: entra a los endpoints</text>
+<path d="M718 330L322 330" class="ln" marker-end="url(#m05d6-a)"/>
+<text x="330" y="323" class="t t-s">⑤ peticiones, vía el Service</text>
+<path d="M100 372L318 372" class="ln" marker-end="url(#m05d6-a)"/>
+<text x="108" y="365" class="t t-s">⑥ GET /salud/vida cada 10 s (3 fallos: reinicio)</text>
+<rect x="470" y="392" width="140" height="40" rx="6" class="caja" style="fill:var(--paper)"/>
+<text x="540" y="409" class="t t-s" text-anchor="middle">⑦ sale de los</text>
+<text x="540" y="424" class="t t-s" text-anchor="middle">endpoints</text>
+<path d="M100 420L318 420" class="ln s-warm" marker-end="url(#m05d6-w)"/>
+<text x="108" y="413" class="t t-s">⑦ SIGTERM</text>
+<rect x="250" y="440" width="190" height="40" rx="6" class="caja" style="fill:var(--paper)"/>
+<text x="345" y="457" class="t t-s" text-anchor="middle">⑧ /salud/lista → 503;</text>
+<text x="345" y="472" class="t t-s" text-anchor="middle">termina lo que atiende</text>
+<path d="M320 510L102 510" class="ln" marker-end="url(#m05d6-g)" style="stroke:var(--good);stroke-dasharray:5 4"/>
+<text x="110" y="503" class="t t-s">⑨ sale con código 0</text>
+<text x="110" y="546" class="t t-s t-m">si pasan 30 s (terminationGracePeriodSeconds): SIGKILL</text>
+<rect x="800" y="70" width="90" height="240" rx="6" class="c-red"/>
+<text x="845" y="188.0" class="t t-s t-b k-red" text-anchor="middle">arranque</text>
+<text x="845" y="204.0" class="t t-s t-m" text-anchor="middle">inicio y lista</text>
+<rect x="800" y="320" width="90" height="64" rx="6" class="c-enl"/>
+<text x="845" y="350.0" class="t t-s t-b k-enl" text-anchor="middle">vida</text>
+<text x="845" y="366.0" class="t t-s t-m" text-anchor="middle">vida y lista</text>
+<rect x="800" y="396" width="90" height="134" rx="6" class="c-fis"/>
+<text x="845" y="461.0" class="t t-s t-b k-fis" text-anchor="middle">apagado</text>
+<text x="845" y="477.0" class="t t-s t-m" text-anchor="middle">SIGTERM</text>
+</svg></div><figcaption><b>La vida de un pod de <code>pedidos</code>, de punta a punta.</b> Participantes arriba: el kubelet, el contenedor, el Service (sus EndpointSlices) y un cliente. Fase de arranque: ① el kubelet arranca el contenedor; ② sondas de inicio a <code>/salud/vida</code> cada 2 s hasta el primer 200; ③ <code>/salud/lista</code> responde 503 mientras arranca; ④ cuando responde 200, el pod entra a los endpoints y ⑤ el cliente recibe respuestas. Fase de vida: ⑥ <code>/salud/vida</code> cada 10 s (tres fallos seguidos: reinicio). Fase de apagado: ⑦ el pod sale de los endpoints y el kubelet manda SIGTERM; ⑧ <code>/salud/lista</code> pasa a 503, el servicio termina lo que atiende y ⑨ sale con código 0; si pasan 30 s, SIGKILL. A la derecha, las tres fases con sus sondas.</figcaption></figure><div class="prose"><p>Un detalle si usas Windows: allí no existen las señales de POSIX, y <code>kill()</code> de Node termina el proceso «de forma forzada y abrupta», según su documentación. Por eso el orquestador del capítulo, en Windows, saca la réplica del Service, espera a que no le queden peticiones en curso y solo entonces la corta. En macOS y Linux le manda SIGTERM y, si no sale en 5 segundos, SIGKILL, como un clúster.</p><p>Si un contenedor se cae una y otra vez, el kubelet lo reinicia con esperas que se duplican: 10 s, 20 s, 40 s, hasta un tope de 5 minutos, y la cuenta vuelve a cero después de 10 minutos sin fallas. Ese estado se ve en <code>kubectl get pods</code> como <code>CrashLoopBackOff</code>.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Una actualización gradual con tráfico pasando</h3></div><p>Vas a cambiar la versión de las tres réplicas de 1.4.0 a 1.5.0 mientras llegan 20 peticiones por segundo, y a contar cuántas fallan. Con el orquestador de la práctica anterior corriendo (si lo detuviste, arráncalo otra vez con <code>node cap05_kubernetes/orquestador.mjs</code>), en otra terminal, desde <code>pedidos-devops</code>:</p><div class="cmds"><div class="cmd-panel" data-so="win mac linux"><div class="cmd-l"><code>node cap05_kubernetes/carga.mjs 20 30</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps"><li><span>Mientras corre la carga, abre <code>cap05_kubernetes/deseado.json</code>, cambia <code>"version": "1.4.0"</code> por <code>"1.5.0"</code> y guarda.</span></li><li><span>Mira en la terminal del orquestador el orden: qué se crea, cuándo entra al Service y cuándo sale una réplica vieja.</span></li><li><span>Mira en la terminal de la carga las columnas «con error» y «sin respuesta».</span></li><li><span>Al final, <code>node cap05_kubernetes/ver.mjs</code>. Deja otra vez <code>"version": "1.4.0"</code> en el archivo y detén el orquestador con Ctrl+C.</span></li></ol><p><b>Qué observar:</b> el orquestador crea una réplica de la 1.5.0 (<code>deseadas 3 · vivas 4 · listas 3 · con la versión vieja 3</code>) y solo cuando pasa <code>/salud/lista</code> termina una vieja: <code>terminar pedidos-… (versión vieja): sale del Service</code>. Repite tres veces sin bajar de 3 listas: es <code>maxSurge: 1</code> con <code>maxUnavailable: 0</code>. En Windows anota <code>en Windows no hay SIGTERM, se corta el proceso</code>; en macOS y Linux, <code>recibió SIGTERM</code>. La carga imprime <code>con error 0  sin respuesta 0</code> en cada segundo (en la máquina donde se probó, 600 peticiones sin una falla). Si cambias <code>"maxUnavailable": 0</code> por <code>1</code> y <code>"maxSurge": 1</code> por <code>0</code> y repites, nunca hay más de 3 réplicas, pero durante el cambio solo 2 atienden.</p></div></section>
+<section><h2>Escalado horizontal automático</h2><div class="prose"><p>Tres réplicas alcanzan un martes. El viernes de ofertas, no. Agregar réplicas iguales es <b>escalar horizontalmente</b> (<i>horizontal scaling</i>); darle más CPU o memoria a cada una es escalar verticalmente. Kubernetes hace lo primero de forma automática con el <b>HorizontalPodAutoscaler</b> (HPA).</p></div><div class="analogia"><b>Imagínalo así</b><p>En el supermercado, cuando la fila de cada caja pasa de cierto largo, el encargado abre otra caja; cuando las cajas quedan vacías un buen rato, las va cerrando. No cierra una caja apenas se vacía, porque en cinco minutos puede llegar otra ola de clientes y tendría que volver a abrirla.</p></div><div class="prose"><p>El HPA es otro bucle de control. Cada 15 segundos (por omisión) mide una <b>métrica</b> de los pods, la compara con un objetivo y calcula cuántas réplicas hacen falta con una fórmula sencilla:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">réplicas deseadas = techo( réplicas actuales × métrica actual ÷ métrica objetivo )</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>El HPA de pedidos (<code>manifiestos/base/hpa.yaml</code>, con <code>apiVersion: autoscaling/v2</code>) mantiene entre 3 y 10 réplicas y apunta a que el uso de CPU promedio quede en el 70 % de lo que cada pod <b>pidió</b> (<code>requests.cpu: 100m</code>, una décima de núcleo, en el Deployment). Sin ese pedido, el porcentaje no se puede calcular y el HPA no hace nada. Si las 3 réplicas están al 140 %, la cuenta da techo(3 × 140 ÷ 70) = 6. Tres detalles evitan que el HPA se vuelva loco:</p><ul><li><b>Tolerancia</b>: si el cociente está a menos del 10 % de 1, no cambia nada. Con 4 réplicas al 75 % (75 ÷ 70 = 1,07), se queda en 4.</li><li><b>Ventana de estabilización</b> (<i>stabilization window</i>): para bajar, usa la recomendación más alta de los últimos 300 segundos. Para subir no espera.</li><li><b>Mínimo y máximo</b>: nunca menos de 3 ni más de 10, pase lo que pase.</li></ul></div><figure class="fig fig-esquema" id="05-diagrama-7"><div class="lienzo"><svg viewBox="0 0 900 460" style="min-width:720px" role="img" aria-label="El HPA como bucle de control. A la izquierda, metrics-server recoge el uso de CPU de cada pod desde los kubelets. En el centro, el HPA de pedidos hace la cuenta cada 15 segundos: 3 pods al 140 por ciento de un objetivo de 70 por ciento da techo de 3 por 140 entre 70, igual a 6, con tres filtros: dentro del 10 por ciento no cambia, para bajar usa lo más alto de los últimos 300 segundos, y siempre entre 3 y 10. A la derecha, replicas 6 entra al Deployment, que crea tres pods nuevos. Abajo, una tarde: la carga sube a las 20:00, las réplicas suben en escalones de 3 a 6, la carga cae a las 21:00 y las réplicas bajan a 3 cinco minutos después.">
+<defs><marker id="m05d7-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="m05d7-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="m05d7-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="m05d7-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="m05d7-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<rect x="18" y="50" width="180" height="60" rx="8" class="c-tra"/>
+<text x="108.0" y="76.5" class="t t-s t-b k-tra" text-anchor="middle">metrics-server</text>
+<text x="108.0" y="91.5" class="t t-s t-m" text-anchor="middle">CPU de cada pod</text>
+<rect x="18" y="140" width="180" height="36" rx="8" class="caja"/>
+<text x="108.0" y="162.0" class="t t-s t-b" text-anchor="middle">kubelets (3 nodos)</text>
+<path d="M108 140L108 112" class="ln" marker-end="url(#m05d7-a)"/>
+<rect x="250" y="20" width="380" height="180" rx="10" class="c-red"/>
+<text x="440" y="44" class="t t-b k-red" text-anchor="middle">HPA pedidos · cada 15 s</text>
+<text x="440" y="68" class="t t-s" text-anchor="middle">3 pods al 140 % · objetivo 70 %</text>
+<text x="440" y="92" class="t t-mono t-b" text-anchor="middle">techo(3 × 140 / 70) = 6</text>
+<text x="270" y="124" class="t t-s">• cociente a menos del 10 % de 1: no cambiar</text>
+<text x="270" y="140" class="t t-s">• para bajar: lo más alto de los últimos 300 s</text>
+<text x="270" y="156" class="t t-s">• siempre entre 3 y 10 réplicas</text>
+<path d="M200 80L248 80" class="ln" marker-end="url(#m05d7-a)"/>
+<rect x="690" y="40" width="190" height="52" rx="8" class="caja"/>
+<text x="785.0" y="62.5" class="t t-s t-b" text-anchor="middle">Deployment pedidos</text>
+<text x="785.0" y="77.5" class="t t-s t-m" text-anchor="middle">replicas: 6</text>
+<path d="M632 66L688 66" class="ln" marker-end="url(#m05d7-b)" style="stroke:var(--accent)"/>
+<text x="660" y="58" class="t t-s t-b" text-anchor="middle">6</text>
+<rect x="700" y="108" width="50" height="34" rx="6" class="c-enl"/>
+<text x="725.0" y="129.0" class="t t-s t-b k-enl" text-anchor="middle">pod</text>
+<rect x="760" y="108" width="50" height="34" rx="6" class="c-enl"/>
+<text x="785.0" y="129.0" class="t t-s t-b k-enl" text-anchor="middle">pod</text>
+<rect x="820" y="108" width="50" height="34" rx="6" class="c-enl"/>
+<text x="845.0" y="129.0" class="t t-s t-b k-enl" text-anchor="middle">pod</text>
+<rect x="700" y="152" width="50" height="34" rx="6" class="caja" style="stroke-dasharray:4 3;stroke:var(--accent)"/>
+<text x="725.0" y="173.0" class="t t-s t-b" text-anchor="middle">nuevo</text>
+<rect x="760" y="152" width="50" height="34" rx="6" class="caja" style="stroke-dasharray:4 3;stroke:var(--accent)"/>
+<text x="785.0" y="173.0" class="t t-s t-b" text-anchor="middle">nuevo</text>
+<rect x="820" y="152" width="50" height="34" rx="6" class="caja" style="stroke-dasharray:4 3;stroke:var(--accent)"/>
+<text x="845.0" y="173.0" class="t t-s t-b" text-anchor="middle">nuevo</text>
+<path d="M60.0 420H860.0" class="ln"/>
+<text x="60.0" y="440" class="t t-s t-m" text-anchor="middle">19:30</text>
+<text x="260.0" y="440" class="t t-s t-m" text-anchor="middle">20:00</text>
+<text x="460.0" y="440" class="t t-s t-m" text-anchor="middle">20:30</text>
+<text x="660.0" y="440" class="t t-s t-m" text-anchor="middle">21:00</text>
+<text x="860.0" y="440" class="t t-s t-m" text-anchor="middle">21:30</text>
+<text x="868.0" y="382" class="t t-s t-m">3</text>
+<path d="M60.0 378H860.0" class="ln" style="opacity:.25"/>
+<text x="868.0" y="340" class="t t-s t-m">6</text>
+<path d="M60.0 336H860.0" class="ln" style="opacity:.25"/>
+<text x="868.0" y="284" class="t t-s t-m">10</text>
+<path d="M60.0 280H860.0" class="ln" style="opacity:.25"/>
+<path d="M60.0 395H253.33333333333334L266.66666666666663 300H653.3333333333334L666.6666666666666 395H860.0" class="ln" style="stroke-dasharray:2 3;stroke-width:2"/>
+<path d="M60.0 378H263.33333333333337V364H270.0V336H693.3333333333334V378H860.0" class="ln" style="stroke:var(--good);stroke-width:2.5"/>
+<text x="73.33333333333333" y="290" class="t t-s t-m">carga (punteada)</text>
+<text x="300.0" y="328" class="t t-s t-b">réplicas: 3 → 4 → 6</text>
+<path d="M660.0 262V270M660.0 266H693.3333333333334M693.3333333333334 262V270" class="ln s-warm"/>
+<text x="699.3333333333334" y="268" class="t t-s k-warm">5 min de ventana para bajar</text>
+</svg></div><figcaption><b>El HPA como bucle de control.</b> A la izquierda, metrics-server recoge el uso de CPU de cada pod desde los kubelets. En el centro, el HPA de <code>pedidos</code> hace la cuenta cada 15 s: «3 pods a 140 % de un objetivo de 70 % → techo(3 × 140 / 70) = 6», con dos filtros debajo: «dentro del 10 %: no cambiar» y «para bajar: lo más alto de los últimos 300 s». A la derecha, la flecha «replicas: 6» entra al Deployment, que crea tres pods nuevos. Abajo, una gráfica pequeña de una tarde: la carga sube a las 20:00, las réplicas suben en escalones de 3 a 6, la carga cae y las réplicas bajan solo cinco minutos después.</figcaption></figure><div class="prose"><p>La métrica puede ser otra: <code>autoscaling/v2</code> acepta la memoria, métricas por pod como las peticiones por segundo y métricas externas, como el largo de una cola. Y el HPA cambia la cantidad de pods, no la de nodos: si no caben, quedan pendientes, y para eso existe el <b>Cluster Autoscaler</b>, que agrega nodos a la nube y los quita cuando sobran.</p></div><div class="lab" id="05-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Escalado automático: sube la carga y mira aparecer réplicas</h3></div><p class="hint">La carga del servicio de pedidos durante una tarde, en tiempo simulado. Mueve las peticiones por segundo, el objetivo de CPU y la ventana de estabilización, y mira cada decisión del HPA con su cuenta, la CPU promedio contra el objetivo y las réplicas que suben y bajan entre 3 y 10.</p><style>
+[id="05-lab-2"] .k5b-graf{width:100%;height:auto;display:block;background:var(--card);border:1px solid var(--line);border-radius:8px}
+[id="05-lab-2"] .k5b-graf text{font:500 11px var(--f-display);fill:var(--muted)}
+[id="05-lab-2"] .k5b-graf .eje{stroke:var(--line);stroke-width:1}
+[id="05-lab-2"] .k5b-graf .obj{stroke:var(--warm);stroke-width:1.5;stroke-dasharray:5 4;fill:none}
+[id="05-lab-2"] .k5b-graf .cpu{stroke:var(--accent);stroke-width:2.2;fill:none}
+[id="05-lab-2"] .k5b-graf .barra{fill:var(--good-soft);stroke:var(--good);stroke-width:1}
+[id="05-lab-2"] .k5b-graf .barra.arr{fill:var(--accent-soft);stroke:var(--accent);stroke-dasharray:3 2}
+[id="05-lab-2"] .k5b-graf .carga{stroke:var(--muted);stroke-width:1.5;fill:none;stroke-dasharray:2 3}
+[id="05-lab-2"] .k5b-ley{display:flex;flex-wrap:wrap;gap:4px 14px;font:500 .78rem var(--f-display);color:var(--muted)}
+[id="05-lab-2"] .k5b-ley i{display:inline-block;width:18px;height:0;border-top:2.5px solid;vertical-align:middle;margin-right:5px}
+[id="05-lab-2"] select{font:500 .85rem var(--f-body);padding:4px 6px;border:1.5px solid var(--line);border-radius:7px;background:var(--card);color:var(--ink);max-width:100%}
+[id="05-lab-2"] .k5b-sel{display:grid;gap:4px;font:500 .86rem var(--f-display)}
+</style>
+<p class="hint">Simulación: cada réplica atiende 100 peticiones por segundo con el 100 % de su CPU pedida (<code>requests.cpu: 100m</code>), una réplica nueva tarda 30 s en estar lista y cada paso son 15 s, el periodo del HPA. Los números no se midieron en un clúster; las reglas (fórmula, tolerancia del 10 %, ventana para bajar, mínimo 3 y máximo 10) son las de Kubernetes.</p>
+<div class="ctls">
+  <label class="ctl">Carga (peticiones por segundo) <output id="k5b-c-o">150</output><input type="range" id="k5b-c" min="0" max="1200" step="10" value="150"></label>
+  <label class="ctl">Objetivo de CPU promedio <output id="k5b-o-o">70 %</output><input type="range" id="k5b-o" min="40" max="90" step="5" value="70"></label>
+  <label class="k5b-sel">Ventana de estabilización para bajar
+    <select id="k5b-v"><option value="0">0 s (baja al instante)</option><option value="60">60 s</option><option value="300" selected>300 s (por omisión)</option></select></label>
+</div>
+<div class="btns">
+  <button type="button" class="primary" id="k5b-play" aria-pressed="false">Correr el tiempo</button>
+  <button type="button" id="k5b-paso">Avanzar 15 s</button>
+  <button type="button" id="k5b-pico">Ofertas de las 20:00</button>
+  <button type="button" id="k5b-reset">Empezar de nuevo</button>
+</div>
+<svg class="k5b-graf" id="k5b-svg" viewBox="0 0 600 250" role="img" aria-label="Gráfica de los últimos 12 minutos: la CPU promedio contra el objetivo, la carga y las réplicas"></svg>
+<div class="k5b-ley"><span><i style="border-color:var(--accent)"></i>CPU promedio (eje izquierdo)</span><span><i style="border-color:var(--warm);border-top-style:dashed"></i>objetivo</span><span><i style="border-color:var(--muted);border-top-style:dotted"></i>carga (escala aparte)</span><span><i style="border-color:var(--good)"></i>réplicas (eje derecho; punteado: arrancando)</span></div>
+<div class="readout" id="k5b-out" aria-live="polite"></div></div><div class="prose"><p>El orquestador del capítulo también escala solo, con la misma fórmula, tolerancia y ventana (<code>replicasHPA</code> y <code>estabilizar</code> en <code>reconciliar.mjs</code>). Como medir la CPU de un proceso hijo cambia entre sistemas, usa una métrica por pod: peticiones por segundo por réplica lista, con objetivo 10. Decide cada 5 segundos y su ventana es de 30, para que se vea en un minuto.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Sube la carga y mira aparecer réplicas</h3></div><p>Vas a arrancar el orquestador con escalado automático de 3 a 10 réplicas y a mandarle 60 peticiones por segundo durante 45 segundos. Desde <code>pedidos-devops</code>, en una terminal:</p><div class="cmds"><div class="cmd-panel" data-so="win mac linux"><div class="cmd-l"><code>node cap05_kubernetes/orquestador.mjs cap05_kubernetes/deseado-hpa.json</code><button type="button" class="copiar">Copiar</button></div></div></div><p>En otra:</p><div class="cmds"><div class="cmd-panel" data-so="win mac linux"><div class="cmd-l"><code>node cap05_kubernetes/carga.mjs 60 45</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node cap05_kubernetes/ver.mjs</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps"><li><span>Mira las líneas <code>escalado automático</code> del orquestador y haz tú la cuenta con la fórmula.</span></li><li><span>Mira en la carga cómo se reparten las peticiones entre las réplicas.</span></li><li><span>Cuando la carga termine, espera unos 40 segundos mirando el orquestador y corre otra vez <code>ver.mjs</code>.</span></li><li><span>Detén el orquestador con Ctrl+C.</span></li></ol><p><b>Qué observar:</b> con 3 réplicas, cada una recibe unas 20 peticiones por segundo, el doble del objetivo. El orquestador sube en uno o dos escalones, porque el promedio de los últimos 10 segundos tarda en llenarse (en la máquina donde se probó, <code>3 → 4 réplicas (13,2 pet/s por réplica; objetivo 10)</code> y después <code>4 → 6</code>). Con 6, cada una queda en unas 10 (60 ÷ 6), dentro de la tolerancia, y no cambia más; ninguna petición falla. Al terminar la carga anota <code>pediría 3 …, pero espera la ventana de 30 s para bajar</code> y, medio minuto después, <code>6 → 3 réplicas</code>. Los números exactos cambian en cada corrida.</p></div></section>
+<section><h2>Helm y Kustomize</h2><div class="prose"><p>El servicio de pedidos ya tiene seis manifiestos y cuatro ambientes. En preproducción corre la 1.5.0 con 2 réplicas y otro dominio; en producción, la 1.4.0 con 3. Hay dos respuestas, y muchos equipos usan las dos.</p></div><div class="analogia"><b>Imagínalo así</b><p>Para hacer un vestido en varias tallas, una modista puede partir del vestido terminado y anotar los ajustes de cada talla («subir el ruedo 3 cm»), o puede tener un molde con medidas en blanco que llena para cada clienta. El primer camino es Kustomize; el segundo, Helm.</p></div><div class="prose"><p><b>Kustomize</b> parte de manifiestos que ya funcionan, la <b>base</b>, y les aplica <b>capas</b> (<i>overlays</i>) por ambiente: cambiar la etiqueta de la imagen, agregar etiquetas, parchar un campo. No hay plantillas ni variables: el resultado es YAML normal. Viene dentro de <code>kubectl</code> desde la versión 1.14 (<code>kubectl apply -k carpeta</code>). La capa de preproducción del proyecto:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">apiVersion: kustomize.config.k8s.io/v1beta1</span>
+<span class="ln">kind: Kustomization</span>
+<span class="ln">resources:</span>
+<span class="ln">  - ../../base</span>
+<span class="ln">images:</span>
+<span class="ln">  - name: registro.tienda.ejemplo.com/plataforma/pedidos</span>
+<span class="ln">    newTag: "1.5.0"</span>
+<span class="ln">patches:</span>
+<span class="ln">  - target: { kind: Deployment, name: pedidos }</span>
+<span class="ln">    patch: |-</span>
+<span class="ln">      - op: replace</span>
+<span class="ln">        path: /spec/replicas</span>
+<span class="ln">        value: 2</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p><b>Helm</b> es el gestor de paquetes de Kubernetes. Un <b>chart</b> es una carpeta con plantillas de manifiestos y un archivo <code>values.yaml</code> con los valores que cambian. Al instalarlo, Helm llena las plantillas y guarda la instalación como una <b>release</b> con número de revisión, a la que se puede volver con <code>helm rollback</code>. Muchos productos se publican como charts, que se buscan en Artifact Hub. Helm 4 salió en noviembre de 2025, la primera versión mayor en seis años.</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln"># helm/pedidos/templates/deployment.yaml (un pedazo)</span>
+<span class="ln">image: "{{ .Values.imagen.repositorio }}:{{ .Values.imagen.etiqueta | default .Chart.AppVersion }}"</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div></div><figure class="fig fig-comparacion" id="05-diagrama-8"><div class="lienzo"><svg viewBox="0 0 900 480" style="min-width:720px" role="img" aria-label="Kustomize y Helm lado a lado. Kustomize: una carpeta base con YAML que funciona y dos capas, overlays/preproduccion con imagen 1.5.0 y 2 réplicas, y overlays/produccion; kubectl apply -k da el YAML final. Helm: una carpeta pedidos con Chart.yaml, values.yaml y templates con huecos de plantilla; helm upgrade --install da una release con revisiones 1, 2 y 3. Debajo, cuatro criterios: cómo varía, parches frente a plantillas; qué hay que aprender, YAML frente a plantillas de Go; compartir con otros, poco frente a muchos charts públicos; volver atrás, con Git frente a helm rollback.">
+<defs><marker id="m05d8-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="m05d8-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="m05d8-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="m05d8-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="m05d8-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<rect x="20" y="14" width="420" height="40" rx="8" class="c-enl"/>
+<text x="230.0" y="38.0" class="t t-s t-b k-enl" text-anchor="middle">Kustomize: base y capas</text>
+<rect x="20" y="62" width="420" height="190" rx="8" class="caja"/>
+<rect x="460" y="14" width="420" height="40" rx="8" class="c-tra"/>
+<text x="670.0" y="38.0" class="t t-s t-b k-tra" text-anchor="middle">Helm: plantillas y valores</text>
+<rect x="460" y="62" width="420" height="190" rx="8" class="caja"/>
+<text x="36" y="88" class="t t-s t-mono">manifiestos/</text>
+<text x="36" y="107" class="t t-s t-mono">  base/</text>
+<text x="36" y="126" class="t t-s t-mono">    deployment.yaml, service.yaml…</text>
+<text x="36" y="145" class="t t-s t-mono">    kustomization.yaml</text>
+<text x="36" y="164" class="t t-s t-mono">  overlays/preproduccion/</text>
+<text x="36" y="183" class="t t-s t-mono">    kustomization.yaml   (1.5.0, 2 réplicas)</text>
+<text x="36" y="202" class="t t-s t-mono">  overlays/produccion/</text>
+<text x="36" y="221" class="t t-s t-mono">    kustomization.yaml   (1.4.0)</text>
+<text x="476" y="88" class="t t-s t-mono">helm/pedidos/</text>
+<text x="476" y="107" class="t t-s t-mono">  Chart.yaml          (appVersion 1.4.0)</text>
+<text x="476" y="126" class="t t-s t-mono">  values.yaml         (imagen, réplicas…)</text>
+<text x="476" y="145" class="t t-s t-mono">  templates/</text>
+<text x="476" y="164" class="t t-s t-mono">    deployment.yaml</text>
+<text x="476" y="183" class="t t-s t-mono">      image: {{ .Values.imagen… }}</text>
+<text x="476" y="202" class="t t-s t-mono">    service.yaml, hpa.yaml</text>
+<path d="M230 254L230 280" class="ln" marker-end="url(#m05d8-a)"/>
+<rect x="90" y="282" width="280" height="34" rx="8" class="c-enl"/>
+<text x="230.0" y="303.0" class="t t-s t-b k-enl" text-anchor="middle">kubectl apply -k  →  YAML final</text>
+<path d="M670 254L670 280" class="ln" marker-end="url(#m05d8-a)"/>
+<rect x="500" y="282" width="340" height="34" rx="8" class="c-tra"/>
+<text x="670.0" y="303.0" class="t t-s t-b k-tra" text-anchor="middle">helm upgrade --install  →  release (rev. 1, 2, 3)</text>
+<rect x="20" y="334" width="860" height="30" rx="6" class="caja" style="fill:var(--paper)"/>
+<text x="30" y="354" class="t t-s t-b">Cómo varía</text>
+<text x="180" y="354" class="t t-s">parches sobre YAML que ya funciona</text>
+<text x="476" y="354" class="t t-s">plantillas que se llenan con valores</text>
+<rect x="20" y="368" width="860" height="30" rx="6" class="caja"/>
+<text x="30" y="388" class="t t-s t-b">Qué hay que aprender</text>
+<text x="180" y="388" class="t t-s">solo YAML</text>
+<text x="476" y="388" class="t t-s">plantillas de Go</text>
+<rect x="20" y="402" width="860" height="30" rx="6" class="caja" style="fill:var(--paper)"/>
+<text x="30" y="422" class="t t-s t-b">Compartir con otros</text>
+<text x="180" y="422" class="t t-s">poco: son tus manifiestos</text>
+<text x="476" y="422" class="t t-s">muchos charts públicos (Artifact Hub)</text>
+<rect x="20" y="436" width="860" height="30" rx="6" class="caja"/>
+<text x="30" y="456" class="t t-s t-b">Volver atrás</text>
+<text x="180" y="456" class="t t-s">con Git y otro apply</text>
+<text x="476" y="456" class="t t-s">helm rollback a una revisión</text>
+</svg></div><figcaption><b>Kustomize y Helm, lado a lado.</b> Dos columnas. Kustomize: una carpeta <code>base/</code> con YAML que funciona y dos carpetas <code>overlays/preproduccion</code> y <code>overlays/produccion</code> con sus cambios («imagen 1.5.0, 2 réplicas»); la flecha <code>kubectl apply -k</code> da YAML final. Helm: una carpeta <code>pedidos/</code> con <code>Chart.yaml</code>, <code>values.yaml</code> y <code>templates/</code> con huecos <code>{{ .Values… }}</code>; la flecha <code>helm upgrade --install</code> da una release con revisiones 1, 2 y 3. Debajo, una fila por criterio: «cómo varía» (parches frente a plantillas), «qué hay que aprender» (YAML frente a plantillas de Go), «compartir con otros» (poco frente a muchos charts públicos) y «volver atrás» (Git frente a <code>helm rollback</code>).</figcaption></figure><div class="prose"><p>La regla práctica: Kustomize para los manifiestos propios, que el equipo conoce y quiere leer tal cual; Helm para instalar software de otros, que ya viene empaquetado. Los dos encajan con <b>GitOps</b>, en el que un controlador dentro del clúster aplica lo que está en el repositorio, que es tema del <a href="06-entrega-continua.html">capítulo 6</a>.</p></div><div class="ml"><b>En la práctica</b><p>Casi nadie instala Kubernetes «a mano» para producción: se usa el servicio administrado de una nube, que opera el plano de control y lo actualiza. Para aprender en la propia computadora existen kind, minikube o k3s, aunque este curso no los pide. En el día a día, el equipo de plataforma trabaja como Gonzalo: manifiestos en el repositorio, revisados como código; <code>kubectl get</code>, <code>describe</code> y <code>logs</code> para mirar; y <code>kubectl rollout undo</code> para volver atrás. Los detalles que más incidentes evitan son los de este capítulo: pedir CPU y memoria en cada contenedor, separar bien las dos sondas y apagarse ordenadamente con SIGTERM.</p></div></section>
+<section><h2>Lo que te llevas</h2><div class="prose"><p><b>Declarar el estado deseado y dejar que un bucle de control lo mantenga.</b> Cada controlador observa, compara y actúa sin parar, como un termostato. Un Deployment maneja ReplicaSets, que mantienen pods efímeros identificados por etiquetas, y cambia de versión de a poco según <code>maxSurge</code> y <code>maxUnavailable</code>. Un Service da un nombre estable delante de los pods listos, y un Ingress (o la Gateway API) trae el tráfico de afuera. La configuración va en ConfigMaps; los secretos, en Secrets que no están cifrados por omisión y que en producción vienen de un gestor que los rota. La prueba de vida decide si se reinicia un contenedor y la de disponibilidad si recibe tráfico; SIGTERM y un plazo de gracia permiten apagarse sin cortar peticiones. El HPA calcula las réplicas con una fórmula, una tolerancia y una ventana para bajar, y Kustomize y Helm evitan copiar los manifiestos en cada ambiente. El capítulo siguiente lleva la 1.5.0 a producción por etapas.</p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>¿Qué diferencia hay entre pedir «arranca un contenedor en el servidor 2» y entregar un manifiesto con <code>replicas: 3</code>?</summary><p>La primera es imperativa: dice un paso y, si el contenedor se cae, nadie lo repone. La segunda es declarativa: un bucle de control compara el resultado pedido con lo que hay y corrige la diferencia.</p></details><details><summary>Un pod de <code>pedidos</code> falla su prueba de disponibilidad. ¿Lo reinicia Kubernetes?</summary><p>No. Lo saca de las EndpointSlices de sus Services y deja de mandarle tráfico. El reinicio lo provoca la prueba de vida.</p></details><details><summary>Con <code>maxSurge: 1</code> y <code>maxUnavailable: 0</code> y 3 réplicas, ¿cuántos pods puede haber durante una actualización y cuántos listos como mínimo?</summary><p>Hasta 4 pods y nunca menos de 3 listos: primero nace uno nuevo, y solo cuando está listo se termina uno viejo.</p></details><details><summary>Un HPA con objetivo de 70 % de CPU ve 4 réplicas al 105 %. ¿Cuántas pide? ¿Y si estuvieran al 75 %?</summary><p>Techo(4 × 105 ÷ 70) = 6. Al 75 %, el cociente es 1,07, dentro de la tolerancia del 10 %, y se queda en 4.</p></details><details><summary>¿Un Secret de Kubernetes está cifrado?</summary><p>Por omisión, no: sus valores van en base64, que es una codificación, y quedan sin cifrar en etcd. Hay que activar el cifrado en reposo, limitar el acceso con RBAC o traerlos de un gestor de secretos.</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>¿Qué es Raft y por qué se recomienda que etcd tenga un número impar de miembros?<small>Pista: busca «etcd cluster size quorum».</small></li><li>¿Qué es un PodDisruptionBudget y en qué se diferencia de <code>maxUnavailable</code> del Deployment?<small>Pista: busca «Kubernetes voluntary and involuntary disruptions».</small></li><li>¿Cómo recibe cada pod su propia dirección IP? ¿Qué es un complemento de red CNI?<small>Pista: busca «Kubernetes network model CNI».</small></li><li>¿Qué son los recursos personalizados (CRD) y los operadores, como el que crea el tipo <code>ExternalSecret</code>?<small>Pista: busca «Kubernetes custom resources operator pattern».</small></li><li>¿Qué son las clases de calidad de servicio de un pod (Guaranteed, Burstable y BestEffort) y cuál se desaloja primero cuando falta memoria?<small>Pista: busca «Kubernetes pod quality of service classes».</small></li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="https://kubernetes.io/docs/concepts/overview/components/" target="_blank" rel="noopener">Kubernetes Components <small>el plano de control y los nodos en la documentación oficial, en inglés</small></a><a class="vid" href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/" target="_blank" rel="noopener">Deployments <small>ReplicaSets, actualizaciones graduales y reversión, en inglés</small></a><a class="vid" href="https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/" target="_blank" rel="noopener">Configure Liveness, Readiness and Startup Probes <small>las tres sondas con ejemplos, en inglés</small></a><a class="vid" href="https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/" target="_blank" rel="noopener">Horizontal Pod Autoscaling <small>la fórmula, la tolerancia y la ventana de estabilización, en inglés</small></a><a class="vid" href="https://research.google/pubs/large-scale-cluster-management-at-google-with-borg/" target="_blank" rel="noopener">Large-scale cluster management at Google with Borg <small>el artículo de 2015 sobre el antecesor de Kubernetes, en inglés</small></a><a class="vid" href="https://helm.sh/docs/" target="_blank" rel="noopener">Helm Docs <small>charts, valores y releases, en inglés</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function(){
+  const raiz=document.querySelector('[id="05-lab-1"]');
+  const $=s=>raiz.querySelector(s);
+  const CAP=4, GRACIA=2;
+  let semilla, pods, nodos, vuelta, ultimo, reloj=null, nuevos=new Set();
+  function azar(){ semilla=(Math.imul(semilla,1664525)+1013904223)>>>0; return semilla/4294967296; }
+  function nombre(){ const a='abcdefghijkmnpqrstuvwxyz23456789'; let s=''; for(let i=0;i<5;i++) s+=a[Math.floor(azar()*a.length)]; return 'pedidos-'+s; }
+  const deseadas=()=>Number($('#k5a-n').value);
+  const enNodo=n=>pods.filter(p=>p.nodo===n);
+  function iniciar(){
+    semilla=20141;
+    nodos=[{id:'nodo-1',vivo:true,caidoDesde:0},{id:'nodo-2',vivo:true,caidoDesde:0},{id:'nodo-3',vivo:true,caidoDesde:0}];
+    pods=[]; vuelta=0; nuevos=new Set();
+    $('#k5a-n').value=3; $('#k5a-n-o').textContent='3'; $('#k5a-bucle').checked=true;
+    ['nodo-1','nodo-2','nodo-3'].forEach(n=>pods.push({id:nombre(),nodo:n,estado:'lista'}));
+    ultimo=['El clúster empieza estable: 3 réplicas listas, una en cada nodo. Cambia algo y da una vuelta.'];
+    pintar();
+  }
+  // El planificador: el nodo vivo con menos pods y espacio libre.
+  function planificar(p){
+    const libres=nodos.filter(n=>n.vivo && enNodo(n.id).length<CAP).sort((a,b)=>enNodo(a.id).length-enNodo(b.id).length);
+    if(!libres.length) return false;
+    p.nodo=libres[0].id; p.estado='arrancando'; return true;
+  }
+  function unaVuelta(){
+    vuelta++; nuevos=new Set();
+    const reg=[], bucle=$('#k5a-bucle').checked;
+    // Nodos caídos: sus pods quedan «desconocidos» y, pasada la gracia, se desalojan.
+    nodos.filter(n=>!n.vivo).forEach(n=>{
+      const ps=enNodo(n.id);
+      if(ps.length && vuelta-n.caidoDesde>=GRACIA){ pods=pods.filter(p=>p.nodo!==n.id); reg.push('<b>Desalojo:</b> '+n.id+' lleva '+GRACIA+' vueltas sin reportarse; se borran sus '+ps.length+' pods.'); }
+    });
+    // Kubelet: lo que arrancaba ya pasó /salud/lista.
+    const listos=pods.filter(p=>p.estado==='arrancando');
+    listos.forEach(p=>p.estado='lista');
+    if(listos.length) reg.push('<b>Kubelet:</b> '+listos.map(p=>p.id).join(', ')+' '+(listos.length>1?'pasan':'pasa')+' /salud/lista y '+(listos.length>1?'entran':'entra')+' al Service.');
+    // Planificador: intenta ubicar los pendientes.
+    pods.filter(p=>p.nodo===null).forEach(p=>{ if(planificar(p)) reg.push('<b>Planificador:</b> '+p.id+' por fin cabe en '+p.nodo+'.'); });
+    // Controlador de ReplicaSet: observar, comparar, actuar.
+    const existen=pods.length, d=deseadas();
+    const listas=pods.filter(p=>p.estado==='lista').length;
+    if(!bucle){
+      reg.push('<b>Controlador:</b> apagado. Nadie compara el estado deseado ('+d+') con el actual ('+existen+').');
+    } else {
+      reg.push('<b>Observar:</b> existen '+existen+' pods ('+listas+' listos). <b>Comparar:</b> se desean '+d+'.');
+      if(existen<d){
+        const hechos=[];
+        for(let i=existen;i<d;i++){ const p={id:nombre(),nodo:null,estado:'pendiente'}; pods.push(p); nuevos.add(p.id); hechos.push(planificar(p)?p.id+' en '+p.nodo:p.id+' (pendiente: no cabe en ningún nodo)'); }
+        reg.push('<b>Actuar:</b> faltan '+(d-existen)+'; crear '+hechos.join('; ')+'.');
+      } else if(existen>d){
+        const orden=[...pods].sort((a,b)=>{const r=x=>x.nodo===null?0:x.estado==='desconocido'?1:x.estado==='arrancando'?2:3; return r(a)-r(b);});
+        const fuera=orden.slice(0,existen-d).map(p=>p.id);
+        pods=pods.filter(p=>!fuera.includes(p.id));
+        reg.push('<b>Actuar:</b> sobran '+(existen-d)+'; borrar '+fuera.join(', ')+' (primero los que no atienden).');
+      } else reg.push('<b>Actuar:</b> nada. El estado actual ya es el deseado.');
+      const desc=pods.filter(p=>p.estado==='desconocido').length;
+      if(desc && existen>=d) reg.push('Ojo: '+desc+' pod'+(desc>1?'s':'')+' en un nodo caído todavía cuenta'+(desc>1?'n':'')+' como existente'+(desc>1?'s':'')+'. El reemplazo llega después del desalojo.');
+    }
+    ultimo=reg; pintar();
+  }
+  function pintar(){
+    const cont=$('#k5a-nodos'); cont.innerHTML='';
+    nodos.forEach(n=>{
+      const div=document.createElement('div'); div.className='k5a-nodo'+(n.vivo?'':' caido');
+      const ps=enNodo(n.id);
+      div.innerHTML='<div class="k5a-cab"><span>'+n.id+' <small>'+(n.vivo?ps.length+'/'+CAP:'apagado')+'</small></span><button type="button" data-nodo="'+n.id+'">'+(n.vivo?'Apagar':'Encender')+'</button></div><div class="k5a-ranuras"></div>';
+      const ran=div.querySelector('.k5a-ranuras');
+      for(let i=0;i<CAP;i++){ const r=document.createElement('div'); r.className='k5a-ranura'; if(ps[i]) r.appendChild(botonPod(ps[i])); ran.appendChild(r); }
+      cont.appendChild(div);
+    });
+    const pend=pods.filter(p=>p.nodo===null), pe=$('#k5a-pend');
+    pe.innerHTML='<span>Pendientes'+(pend.length?' ('+pend.length+')':': ninguno')+'</span>';
+    pend.forEach(p=>pe.appendChild(botonPod(p)));
+    const d=deseadas(), listas=pods.filter(p=>p.estado==='lista').length;
+    const estable=pods.length===d && listas===d;
+    $('#k5a-out').innerHTML='<span>Vuelta '+vuelta+' · deseadas '+d+' · existen '+pods.length+' · listas '+listas+' · pendientes '+pend.length+'</span><span class="'+(estable?'ok':'warn')+'">'+(estable?'Estado deseado cumplido.':(!$('#k5a-bucle').checked?'Sin bucle de control, nadie corrige la diferencia.':'Todavía no coincide: falta al menos una vuelta.'))+'</span>';
+    $('#k5a-reg').innerHTML=ultimo.map(t=>'<li>'+t+'</li>').join('');
+  }
+  function botonPod(p){
+    const b=document.createElement('button'); b.type='button';
+    b.className='k5a-pod '+p.estado+(nuevos.has(p.id)?' nuevo':'');
+    b.dataset.pod=p.id;
+    const etiqueta={lista:'lista',arrancando:'arrancando',desconocido:'desconocido',pendiente:'pendiente'}[p.estado];
+    b.innerHTML=p.id.replace('pedidos-','pedidos-<wbr>')+'<small>'+etiqueta+'</small>';
+    b.setAttribute('aria-label','Borrar el pod '+p.id+', '+etiqueta);
+    return b;
+  }
+  raiz.addEventListener('click',e=>{
+    const bp=e.target.closest('[data-pod]');
+    if(bp){ const id=bp.dataset.pod; pods=pods.filter(p=>p.id!==id); ultimo=['Borraste '+id+' a mano. Da una vuelta del bucle y mira qué hace el controlador.']; pintar(); return; }
+    const bn=e.target.closest('[data-nodo]');
+    if(bn){
+      const n=nodos.find(x=>x.id===bn.dataset.nodo);
+      n.vivo=!n.vivo;
+      if(!n.vivo){ n.caidoDesde=vuelta; enNodo(n.id).forEach(p=>p.estado='desconocido'); ultimo=[n.id+' se apagó. Sus pods quedan en estado desconocido: el clúster espera por si vuelve.']; }
+      else { const ps=enNodo(n.id); ps.forEach(p=>p.estado='lista'); ultimo=[n.id+' volvió.'+(ps.length?' Sus pods no alcanzaron a desalojarse y siguen ahí.':' Está vacío: el planificador lo usará para los pods nuevos o pendientes.')]; }
+      pintar();
+    }
+  });
+  $('#k5a-n').addEventListener('input',()=>{ $('#k5a-n-o').textContent=$('#k5a-n').value; ultimo=['El estado deseado ahora es '+deseadas()+' réplicas. El clúster todavía no hizo nada: da una vuelta.']; pintar(); });
+  $('#k5a-bucle').addEventListener('change',()=>{ ultimo=[$('#k5a-bucle').checked?'Bucle de control encendido: en la próxima vuelta compara y corrige.':'Bucle de control apagado: borra un pod y da vueltas; nadie lo repone.']; pintar(); });
+  $('#k5a-paso').addEventListener('click',unaVuelta);
+  $('#k5a-auto').addEventListener('click',()=>{
+    const b=$('#k5a-auto');
+    if(reloj){ clearInterval(reloj); reloj=null; b.setAttribute('aria-pressed','false'); }
+    else { reloj=setInterval(unaVuelta,1100); b.setAttribute('aria-pressed','true'); unaVuelta(); }
+  });
+  $('#k5a-reset').addEventListener('click',()=>{ if(reloj){clearInterval(reloj); reloj=null; $('#k5a-auto').setAttribute('aria-pressed','false');} iniciar(); });
+  iniciar();
+})();
+</script>
+<script>
+(function(){
+  const raiz=document.querySelector('[id="05-lab-2"]');
+  const $=s=>raiz.querySelector(s);
+  const MIN=3, MAX=10, CAP=100, PASO=15, ARRANQUE=2, VENT=48, TOL=0.1;
+  let t, pods, hist, recs, reloj=null, pico=0, ultimo;
+  function iniciar(){
+    t=0; pods=[0,0,0].map(()=>({edad:99})); hist=[]; recs=[]; pico=0;
+    $('#k5b-c').value=150; $('#k5b-c-o').textContent='150'; $('#k5b-o').value=70; $('#k5b-o-o').textContent='70 %'; $('#k5b-v').value='300';
+    ultimo={texto:'Tres réplicas con poca carga. Sube la carga o lanza las ofertas y corre el tiempo.',clase:''};
+    for(let i=0;i<VENT;i++) registrar(); pintar();
+  }
+  const listas=()=>pods.filter(p=>p.edad>=ARRANQUE).length;
+  const carga=()=>Number($('#k5b-c').value);
+  // CPU de cada réplica lista, en % de lo pedido. Las que arrancan no atienden.
+  function cpuListas(){ const l=listas(); return l? carga()/(l*CAP)*100 : 0; }
+  function registrar(){ hist.push({cpu:cpuListas(),carga:carga(),total:pods.length,listas:listas()}); if(hist.length>VENT) hist.shift(); }
+  function reloj12(){ const m=19*60+50+Math.floor(t*PASO/60); const s=(t*PASO)%60; return String(Math.floor(m/60)%24).padStart(2,'0')+':'+String(m%60).padStart(2,'0')+':'+String(s).padStart(2,'0'); }
+  function paso(){
+    t++;
+    if(pico>0){ pico--; if(pico===0){ $('#k5b-c').value=150; $('#k5b-c-o').textContent='150'; } }
+    pods.forEach(p=>p.edad++);
+    const obj=Number($('#k5b-o').value), ventana=Number($('#k5b-v').value);
+    const total=pods.length, l=listas();
+    // Como Kubernetes: si hay réplicas que todavía arrancan y la cuenta pediría subir, cuentan como 0 %.
+    const cpuL=cpuListas();
+    let metrica=cpuL;
+    if(l<total && cpuL/obj>1) metrica=cpuL*l/total;
+    const cociente=metrica/obj;
+    let rec, msg;
+    if(l===0){ rec=total; msg='Ninguna réplica lista todavía: el HPA no decide.'; }
+    else if(Math.abs(cociente-1)<=TOL){ rec=total; msg='techo('+total+' × '+metrica.toFixed(0)+' / '+obj+') no se calcula: '+(cociente).toFixed(2).replace('.',',')+' está dentro de la tolerancia del 10 %. Se queda en '+total+'.'; }
+    else { const cruda=Math.ceil(total*cociente-1e-9); rec=Math.max(MIN,Math.min(MAX,cruda)); msg='techo('+total+' × '+metrica.toFixed(0)+' / '+obj+') = '+cruda+(cruda>MAX?' → tope '+MAX:cruda<MIN?' → mínimo '+MIN:'')+'.'; }
+    recs.push({t,rec}); recs=recs.filter(r=>(t-r.t)*PASO<Math.max(ventana,1));
+    let decidida=rec, clase='';
+    if(rec<total){ const alta=Math.max(...recs.map(r=>r.rec)); decidida=Math.min(total,alta); if(decidida>rec){ msg+=' Quiere bajar a '+rec+', pero en los últimos '+ventana+' s recomendó '+alta+': espera.'; clase='warn'; } }
+    if(decidida>total){ for(let i=total;i<decidida;i++) pods.push({edad:0}); msg+=' Sube a '+decidida+': '+(decidida-total)+' réplica'+(decidida-total>1?'s nuevas arrancan':' nueva arranca')+' (30 s).'; clase='ok'; }
+    else if(decidida<total){ pods.sort((a,b)=>a.edad-b.edad); pods.splice(0,total-decidida); msg+=' Baja a '+decidida+'.'; clase='ok'; }
+    if(decidida===MAX && cpuListas()>obj*(1+TOL) && listas()===MAX){ msg+=' Con 10 réplicas no alcanza: el máximo del HPA es el límite.'; clase='warn'; }
+    ultimo={texto:msg,clase};
+    registrar(); pintar();
+  }
+  function pintar(){
+    const svg=$('#k5b-svg'), W=600, H=250, x0=40, x1=560, y0=20, y1=220;
+    const yCpu=v=>y1-(Math.min(v,250)/250)*(y1-y0);
+    const yRep=v=>y1-(v/10)*(y1-y0);
+    const yCar=v=>y1-(Math.min(v,1200)/1200)*(y1-y0);
+    const dx=(x1-x0)/VENT, X=i=>x0+(VENT-hist.length+i)*dx;
+    let s='';
+    [0,70,140,210].forEach(v=>{ const y=yCpu(v); s+='<line class="eje" x1="'+x0+'" x2="'+x1+'" y1="'+y+'" y2="'+y+'"/><text x="4" y="'+(y+4)+'">'+v+'%</text>'; });
+    [0,5,10].forEach(v=>{ s+='<text x="'+(x1+6)+'" y="'+(yRep(v)+4)+'">'+v+'</text>'; });
+    hist.forEach((h,i)=>{ const x=X(i); const hl=yRep(h.listas), ht=yRep(h.total);
+      s+='<rect class="barra" x="'+(x+1)+'" y="'+hl+'" width="'+Math.max(1,dx-2)+'" height="'+(y1-hl)+'"/>';
+      if(h.total>h.listas) s+='<rect class="barra arr" x="'+(x+1)+'" y="'+ht+'" width="'+Math.max(1,dx-2)+'" height="'+(hl-ht)+'"/>'; });
+    const obj=Number($('#k5b-o').value);
+    s+='<line class="obj" x1="'+x0+'" x2="'+x1+'" y1="'+yCpu(obj)+'" y2="'+yCpu(obj)+'"/>';
+    s+='<polyline class="carga" points="'+hist.map((h,i)=>(X(i)+dx/2).toFixed(1)+','+yCar(h.carga).toFixed(1)).join(' ')+'"/>';
+    s+='<polyline class="cpu" points="'+hist.map((h,i)=>(X(i)+dx/2).toFixed(1)+','+yCpu(h.cpu).toFixed(1)).join(' ')+'"/>';
+    s+='<text x="'+x0+'" y="'+(H-8)+'">hace 12 min</text><text x="'+(x1-30)+'" y="'+(H-8)+'">ahora</text>';
+    svg.innerHTML=s;
+    const h=hist[hist.length-1];
+    $('#k5b-out').innerHTML='<span class="big">'+reloj12()+' · '+h.total+' réplicas ('+h.listas+' listas) · CPU promedio '+h.cpu.toFixed(0)+' % (objetivo '+obj+' %)</span><span>Carga '+h.carga+' pet/s'+(pico>0?' · ofertas: quedan '+(pico*PASO/60).toFixed(1).replace('.',',')+' min':'')+'</span><span class="'+ultimo.clase+'">'+ultimo.texto+'</span>';
+  }
+  $('#k5b-c').addEventListener('input',()=>{ $('#k5b-c-o').textContent=$('#k5b-c').value; pico=0; hist[hist.length-1].carga=carga(); hist[hist.length-1].cpu=cpuListas(); ultimo={texto:'La carga cambió. El HPA lo verá en su próxima vuelta (15 s).',clase:''}; pintar(); });
+  $('#k5b-o').addEventListener('input',()=>{ $('#k5b-o-o').textContent=$('#k5b-o').value+' %'; pintar(); });
+  $('#k5b-v').addEventListener('change',()=>{ ultimo={texto:'Ventana para bajar: '+$('#k5b-v').value+' s.',clase:''}; pintar(); });
+  $('#k5b-paso').addEventListener('click',paso);
+  $('#k5b-pico').addEventListener('click',()=>{ $('#k5b-c').value=600; $('#k5b-c-o').textContent='600'; pico=20; ultimo={texto:'Empiezan las ofertas: 600 pet/s durante 5 minutos. Corre el tiempo.',clase:''}; hist[hist.length-1].carga=600; hist[hist.length-1].cpu=cpuListas(); pintar(); });
+  $('#k5b-play').addEventListener('click',()=>{ const b=$('#k5b-play'); if(reloj){ clearInterval(reloj); reloj=null; b.setAttribute('aria-pressed','false'); b.textContent='Correr el tiempo'; } else { reloj=setInterval(paso,650); b.setAttribute('aria-pressed','true'); b.textContent='Pausa'; } });
+  $('#k5b-reset').addEventListener('click',()=>{ if(reloj){ clearInterval(reloj); reloj=null; const b=$('#k5b-play'); b.setAttribute('aria-pressed','false'); b.textContent='Correr el tiempo'; } iniciar(); });
+  iniciar();
+})();
+</script>
+</body>
+</html>
