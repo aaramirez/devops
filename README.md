@@ -4,7 +4,7 @@ El camino de un cambio desde el commit hasta producción: Git, integración cont
 
 **Ver en línea:** https://aaramirez.github.io/devops/
 
-Este repositorio solo tiene el sitio generado. Los capítulos están publicados; la fuente es privada.
+Este repositorio solo tiene el sitio generado. Curso completo: 12 capítulos con laboratorios interactivos, diagramas, prácticas y el proyecto de ejemplo `pedidos-devops.zip`.
 
 | # | Capítulo |
 |---|---|
