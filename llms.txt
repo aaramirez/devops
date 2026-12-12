@@ -1,0 +1,35 @@
+# DevOps
+
+> El camino de un cambio desde el commit hasta producción: Git, integración continua, contenedores, Kubernetes, despliegue continuo, infraestructura como código, nube, observabilidad y SRE, con artefactos firmados y verificados en el pipeline.
+
+Curso visual e interactivo de Alexander A. Ramírez M., con licencia CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/deed.es). Sitio: https://aaramirez.github.io/devops/
+
+Cada página tiene su versión en Markdown (el mismo nombre con .md). El curso entero en un solo archivo: https://aaramirez.github.io/devops/curso-completo.md
+
+## Tabla de contenido
+
+- [Tabla de contenido](https://aaramirez.github.io/devops/temario.md)
+
+## Parte 1 · Cultura y código
+
+- [01. Qué es DevOps](https://aaramirez.github.io/devops/01-que-es-devops.md)
+- [02. Git a fondo](https://aaramirez.github.io/devops/02-git.md)
+
+## Parte 2 · Integrar y empaquetar
+
+- [03. Integración continua](https://aaramirez.github.io/devops/03-integracion-continua.md)
+- [04. Contenedores](https://aaramirez.github.io/devops/04-contenedores.md)
+
+## Parte 3 · Desplegar
+
+- [05. Kubernetes](https://aaramirez.github.io/devops/05-kubernetes.md)
+- [06. Entrega continua](https://aaramirez.github.io/devops/06-entrega-continua.md)
+- [07. Infraestructura como código](https://aaramirez.github.io/devops/07-infraestructura-como-codigo.md)
+- [08. La nube](https://aaramirez.github.io/devops/08-la-nube.md)
+
+## Parte 4 · Operar
+
+- [09. Observabilidad](https://aaramirez.github.io/devops/09-observabilidad.md)
+- [10. SRE](https://aaramirez.github.io/devops/10-sre.md)
+- [11. Cambios en producción](https://aaramirez.github.io/devops/11-cambios-en-produccion.md)
+- [12. Prompts de producción](https://aaramirez.github.io/devops/12-prompts-devops-produccion.md)
